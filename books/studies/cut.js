@@ -7,4 +7,5 @@
   'great-falls-painting',
   'old-growth',
   'coast',
+  'coast-hours',
 ])
