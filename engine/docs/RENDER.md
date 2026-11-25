@@ -1,0 +1,87 @@
+# Rendering a page as a real paper diorama
+
+A page can be rendered in Blender as cut card standing at real depths, under real light. The drawing stays the
+source: each sheet is the SVG the page already draws, so the composition, colours and shapes are the ones in code.
+What Blender adds is what flat SVG fakes: shadows that fall on the sheet behind, creases that turn from the light,
+vellum mist between layers, paper tooth, and light that moves.
+
+```sh
+node engine/cli/picture-book.js render <slug> <page> --still 0.5   # one frame to out/render-<slug>-<page>.png
+node engine/cli/picture-book.js render <slug> <page>                # every frame, into books/<slug>/renders/<page>/
+```
+
+Needs Blender (`brew install --cask blender`) and ffmpeg for loops. A 1200×750 frame takes about 5 seconds on an
+M-series GPU at 48–64 samples.
+
+## The spec
+
+`scene.js` gets a `blender` object beside `draw`:
+
+```js
+blender: {
+  frames: 72,            // how many frames; t runs 0..1 across them
+  play: 'loop',          // optional: render a looping video that plays by itself (t runs 0..1 and wraps)
+  fps: 12,               // for loops
+  size: [1200, 750], lens: 200, focus: 4.6, samples: 64,   // focus: the depth (cm) that exactly fills the frame
+  sheets: () => [{ id: 'sky', z: 0, svg: '...' }, { id: 'wheel', z: .7, svg: '...', pivot: [400, 300] }],
+  mist: [{ z: 1.8, alpha: .3, color: '#eef2ec' }],          // vellum sheets between layers
+  frame: t => ({
+    sheets: { wheel: { rot: t * 360 }, surf: { dx: 0, dy: -20 } },          // stage units and degrees
+    lights: [{ x: -40, y: -110, z: 32, energy: 1, color: '#fff2dc', size: 12 }],   // stage x, y; z and size in cm
+    world: { color: '#9eadb8', strength: .25 },                             // the room's light
+    paint: { '#9fd0ee': { color: '#111933', glow: .2, alpha: 1 } },        // repaint a paper colour everywhere
+    camera: { dx: 0, dy: 0 },
+  }),
+}
+```
+
+- **Sheets** are drawn with the book's own helpers (`cut`, `folded`, `ridgeD`...). A `folded()` sheet is creased in
+  Blender at its fold rather than painted in two colours. Multi-part paths are split into one piece per part.
+  Draw sheets without `transform`s; motion belongs in `frame(t)`. Every sheet is complete and runs past the frame
+  (see the layered-scenes rule), because sheets move.
+- **Depth** is in centimetres from the back wall. The stage is about 23 cm wide, so 1–2 cm between layers reads as
+  a real diorama. Card is 0.4 mm thick.
+- **Paint** is keyed by the fill colour as written in the SVG, so give anything that changes colour (a sky, stars, a
+  lamp) its own hex. `glow` makes a paper emit its colour (a backlit sky, the sun, a lit window); `alpha` fades it.
+- **Paper**: `paper: 'watercolour'` paints every sheet with real watercolour washes (`engine/cli/blender/textures/`,
+  grey, multiplied into the sheet's colour, varied piece by piece); the default is plain card.
+- **Torn edges**: a sheet with `torn: 0..1` has its outline hand-torn, with a wider, rougher pale copy just behind it
+  for the white fibrous core a tear shows (`rim: false` to leave that out, as the sky's bands do). Tearing adds about
+  a minute to building the scene, once per render, not per frame. Keep it off thin pieces (glints, stars, rays).
+- **Light**: Standard view transform, so an energy of about 1 W at 30 cm gives paper its own colour. More washes out.
+
+## What the page shows
+
+`rendered(page, t)` (in `diorama.js`) draws the nearest frame for t, or the looping video; it returns `''` when the
+page has not been rendered, so a page keeps its drawing as a fallback: `rendered('coast') || coastCut(.1)`.
+Builds copy `books/<slug>/renders/` to the site; Artifact builds embed it; the editor serves it.
+
+Frames are stepped, never blended: blending two neighbours shows a double image of whatever moved. Render enough
+frames that a step is small (the forest walk uses 72 for a 760-unit pan).
+
+Examples: `books/studies/pages/old-growth/` (a walk on a slider) and `books/studies/pages/coast/` (a day on a loop).
+
+## A day's sky, for any scene
+
+`engine/runtime/sky.js` is the back of a stage for any outdoor scene, built as a paper theatre would build it:
+
+- **the scroll**: a long backlit strip of cut bands, one day long, cranked steadily down behind the horizon. The band
+  at the horizon is the hour; the window shows a little of the hour to come above it, so dusk darkens from the top
+  while the gold lingers low, and dawn blues from the top while the horizon is still pink. Stars cut into the night
+  section set behind the scene. Nothing is repainted; the strip just moves.
+- **the wheel**: the sun and the moon at opposite ends of one wheel turning on a pivot at the horizon.
+- **clouds**: two tiled sheets drifting sideways, the nearer faster, a whole number of tiles a day.
+- **light**: a key light that follows the sun, warm when low, and a cool moonlight.
+
+```js
+const SKY = daySky({ horizon: 300 });     // options: pivot, R (wheel radius), scroll, keys (colour by hour), clouds, stars, glow
+sheets: () => [...SKY.sheets(), ...myForegroundSheets],      // mine must cover everything below the horizon
+frame: t => mergeFrames(SKY.frame(t), myMoves(t)),
+draw(S) { return rendered('my-page') || liveScene(sheets(), frame, { veil: t => .6 * SKY.night(t) }); }
+```
+
+`SKY.sun(t)`, `SKY.moon(t)` (`{x, y, up}`), `SKY.day(t)`, `SKY.night(t)`, `SKY.low(t)` and `SKY.colorAt(t)` let a scene
+hang its own effects on the hour: the coast uses them for the reflections on the water and the lighthouse lamp.
+The sky's sheets use depths 0–1 cm, so a scene's sheets start at about 1.1.
+
+`liveScene` plays any scene with a blender spec as CSS keyframes, so a page moves before it is rendered.

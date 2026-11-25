@@ -1,0 +1,9 @@
+{
+  "kind": "video",
+  "video": "loop.mp4",
+  "poster": "poster.jpg",
+  "fps": 12,
+  "n": 192,
+  "w": 1200,
+  "h": 750
+}

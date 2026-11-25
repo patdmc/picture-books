@@ -1,5 +1,6 @@
 // Sprites: turn a photo of a character on a green screen into a trimmed, transparent PNG for an image cast.
-//   node engine/cli/picture-book.js sprite <cast> <name> <image> [--height 560]
+//   node engine/cli/picture-book.js sprite <cast> <name> <image> [--height 560] [--layer]
+// --layer: a scenery layer on a flat backdrop of any saturated hue, kept full frame and filled down to the bottom edge (see keyLayer).
 // Writes engine/runtime/casts/<cast>/<name>.png and records its size in engine/runtime/casts/<cast>/sprites.json.
 // Plain Node: PNG is decoded and encoded here; any other format is converted to PNG first with macOS `sips`.
 'use strict';
@@ -111,6 +112,49 @@ function keyGreen(img) {
   }
   return img;
 }
+/* ---------- scenery layers ---------- */
+// A generated scenery layer: paper on a flat, saturated backdrop of any hue (magenta keeps clear of greens and browns).
+// The backdrop colour is read from the top edge, since the layer's own ground runs along the bottom. A layer is a
+// complete sheet, so it is not trimmed, and each column is filled down from its lowest paper to the bottom edge:
+// a band that stops short in the picture still continues behind the layers in front of it.
+// A picture with no saturated backdrop (the far wall of a scene) is kept whole.
+function keyLayer(img) {
+  const { w, h, px } = img;
+  const hsv = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let hh = 0;
+    if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [hh * 60 < 0 ? hh * 60 + 360 : hh * 60, mx ? d / mx : 0, mx / 255]; };
+  const top = []; for (let x = 0; x < w; x += 2) for (const y of [0, 1, 2]) top.push((y * w + x) * 4);
+  for (let y = 0; y < h / 3; y += 2) top.push(y * w * 4, (y * w + w - 1) * 4);
+  const med = c => { const v = top.map(i => px[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const BG = [med(0), med(1), med(2)], [HB, SB] = hsv(...BG);
+  if (SB < .45) return img;                                                    // no backdrop: a whole sheet
+  const ramp = (v, a, b) => v <= a ? 1 : v >= b ? 0 : (b - v) / (b - a), hd = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 360 - d); };
+  const AL = new Float32Array(w * h);
+  for (let k = 0; k < w * h; k++) { const i = k * 4, [hh, ss, vv] = hsv(px[i], px[i + 1], px[i + 2]);
+    AL[k] = vv < .1 ? 0 : 1 - ramp(hd(hh, HB), 16, 34) * (1 - ramp(ss, SB * .45, SB * .7)); }
+  // backdrop reached from the top or sides goes; enclosed patches of clear backdrop (gaps in a fern) go too
+  const seen = new Uint8Array(w * h), stack = [];
+  for (let x = 0; x < w; x++) stack.push(x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) { const k = stack.pop(); if (seen[k] || AL[k] >= .995) continue; seen[k] = 1;
+    const x = k % w; if (x > 0) stack.push(k - 1); if (x < w - 1) stack.push(k + 1); if (k >= w) stack.push(k - w); if (k < w * (h - 1)) stack.push(k + w); }
+  for (let k0 = 0; k0 < w * h; k0++) { if (seen[k0] || AL[k0] > .05) continue;
+    const cells = [], st = [k0]; seen[k0] = 2;
+    while (st.length) { const k = st.pop(); cells.push(k); const x = k % w;
+      for (const m of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) if (m >= 0 && m < w * h && !seen[m] && AL[m] < .995) { seen[m] = 2; st.push(m); } }
+    if (cells.length < 40) for (const k of cells) seen[k] = 0; }
+  for (let k = 0; k < w * h; k++) { const i = k * 4, a = seen[k] ? AL[k] : 1;
+    if (a > 0 && a < 1) for (let c = 0; c < 3; c++) px[i + c] = Math.max(0, Math.min(255, (px[i + c] - (1 - a) * BG[c]) / a));   // unmix the backdrop from edge pixels
+    const spill = Math.min(px[i], px[i + 2]) - px[i + 1];                                                                      // magenta-ish light on paper edges
+    if (a > 0 && spill > 0 && hd(hsv(px[i], px[i + 1], px[i + 2])[0], HB) < 40) { px[i] -= spill; px[i + 2] -= spill; }
+    px[i + 3] = Math.round(a * 255); }
+  // fill down: below its lowest solid paper, each column repeats the strip of paper just above it, so the grain carries on
+  for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (px[(y * w + x) * 4 + 3] > 230) { yb = y; break; }
+    if (yb < 0 || yb === h - 1) continue;
+    for (let y = yb + 1; y < h; y++) { const s = (Math.max(0, yb - 6 - (y - yb - 1) % 24) * w + x) * 4, i = (y * w + x) * 4;
+      px[i] = px[s]; px[i + 1] = px[s + 1]; px[i + 2] = px[s + 2]; px[i + 3] = 255; } }
+  return img;
+}
 function trim(img, pad = 4) {
   const { w, h, px } = img; let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -136,15 +180,16 @@ function scaleTo(img, H) {
 
 function sprite(args, CASTS_DIR) {
   const opt = k => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : null; };
-  const [cast, name, src] = args.filter((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--')));
-  if (!cast || !name || !src) throw new Error('usage: picture-book sprite <cast> <name> <image> [--height 560]');
+  const [cast, name, src] = args.filter((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--') && args[i - 1] !== '--layer'));
+  if (!cast || !name || !src) throw new Error('usage: picture-book sprite <cast> <name> <image> [--height 560] [--layer]');
   if (!/^[a-z0-9-]+$/.test(cast) || !/^[a-z0-9-]+$/.test(name)) throw new Error('cast and sprite names are lowercase words joined by dashes');
   let png = src;
   if (!/\.png$/i.test(src)) {
     png = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pb-sprite-')), 'in.png');
     execFileSync('sips', ['-s', 'format', 'png', src, '--out', png], { stdio: 'ignore' });
   }
-  const img = scaleTo(trim(keyGreen(decodePNG(fs.readFileSync(png)))), +(opt('height') || 560));
+  const raw = decodePNG(fs.readFileSync(png)), layer = args.includes('--layer');
+  const img = layer ? scaleTo(keyLayer(raw), +(opt('height') || raw.h)) : scaleTo(trim(keyGreen(raw)), +(opt('height') || 560));
   const dir = path.join(CASTS_DIR, cast), file = path.join(dir, name + '.png'), man = path.join(dir, 'sprites.json');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(file, encodePNG(img));

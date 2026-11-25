@@ -130,3 +130,13 @@ That removes the backdrop by hue and saturation (the backdrop is one saturated h
 - Names are `<who>-<mood>[-up]`: `who` is `dev-<n>` (for `DEVS[n]`), `agent`, `repo` or `metric`; `mood` is `happy`, `flat`, `worry`, `wow` or `sleep`; `-up` has an arm raised.
 - `sprite(cast, names, x, y, height, o)` in `cast.js` draws the first name that exists, feet on `(x, y)`, with a soft shadow. A cast file decides the names and falls back to paper for anything without a picture yet.
 - Site builds copy the pictures to `<site>/sprites/`; Artifact builds embed them; the editor serves them.
+
+### Scenery layers
+
+A scene can be a stack of generated paper sheets. Generate each sheet alone on a flat magenta backdrop (magenta stays clear of greens and browns), as one continuous piece whose ground runs along the bottom edge, then:
+
+```sh
+node engine/cli/picture-book.js sprite old-growth layer-far gen/far.png --layer
+```
+
+`--layer` keys any saturated backdrop hue read from the top edge, keeps the full frame (no trim, no scaling unless `--height`), and fills each column down from its lowest paper to the bottom edge, so a sheet always continues behind the ones in front. A picture with no saturated backdrop (the back wall) is kept whole. A folder with no `.js` file is an image set, not a cast. Draw a sheet with `picLayer(set, name, x, y, height, depth)` from `scenery.js`; pan nearer sheets further. Record each sheet's prompt and seed in the set's `PROMPTS.md`.

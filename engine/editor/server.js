@@ -3,7 +3,10 @@
 // and a bridge that runs the Claude Code CLI on a free-form direction. Listens on 127.0.0.1 only.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const pb = require('../cli/picture-book.js');
+// The engine is re-read on every request, so changes to the CLI or the runtime show up without restarting the editor.
+const PB_PATH = require.resolve('../cli/picture-book.js');
+const fresh = () => { delete require.cache[PB_PATH]; delete require.cache[require.resolve('../cli/sprite.js')]; return require(PB_PATH); };
+let pb = require(PB_PATH);
 const { ROOT, BOOKS, PBError } = pb;
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;            // book and page folder names: nothing that can climb out of books/
@@ -120,6 +123,7 @@ function handler(port) {
     if (req.method !== 'GET' && (req.headers.origin && !hosts.has(req.headers.origin.replace(/^https?:\/\//, '')) || !/application\/json/.test(req.headers['content-type'] || '')))
       return json(res, 403, { error: 'cross-site request refused' });
     const u = new URL(req.url, 'http://x'), q = Object.fromEntries(u.searchParams);
+    pb = fresh();
     try {
       if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -134,6 +138,10 @@ function handler(port) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(html);
       }
+      const rp = /^\/renders\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+\.(jpg|png|mp4))$/.exec(u.pathname);   // rendered pages' frames, for the preview
+      if (rp) { const f = path.join(ROOT, 'books', rp[1], 'renders', rp[2], rp[3]);
+        if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'content-type': { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' }[rp[4]] }); return fs.createReadStream(f).pipe(res); }
       const sp = /^\/sprites\/([a-z0-9-]+)\/([a-z0-9-]+)\.png$/.exec(u.pathname);   // image casts' pictures, for the preview
       if (req.method === 'GET' && sp) {
         const file = path.join(ROOT, 'engine/runtime/casts', sp[1], sp[2] + '.png');
@@ -209,7 +217,7 @@ function handler(port) {
       }
       return json(res, 404, { error: 'not found' });
     } catch (e) {
-      return json(res, e instanceof PBError ? 400 : 500, { error: e.message });
+      return json(res, e.constructor?.name === "PBError" ? 400 : 500, { error: e.message });
     }
   };
 }

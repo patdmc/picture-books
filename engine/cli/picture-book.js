@@ -49,6 +49,15 @@ function copySprites(dest) {
   for (const [cast, set] of Object.entries(spriteSets())) for (const name of Object.keys(set))
     { fs.mkdirSync(path.join(dest, 'sprites', cast), { recursive: true }); fs.copyFileSync(path.join(CDIR, cast, name + '.png'), path.join(dest, 'sprites', cast, name + '.png')); }
 }
+// Rendered pages (picture-book render) keep their frames or loop video in books/<slug>/renders/<page>/ with a render.json.
+function renderSets(b) {
+  return Object.fromEntries(b.pages.map(p => [p.name, path.join(b.dir, 'renders', p.name, 'render.json')]).filter(([, f]) => fs.existsSync(f)).map(([n, f]) => [n, JSON.parse(read(f))]));
+}
+const renderFiles = r => r.kind === 'video' ? [r.video, r.poster] : Array.from({ length: r.n }, (_, i) => `f${String(i).padStart(3, '0')}.${r.ext}`);
+function copyRenders(b, dest) {
+  for (const [page, r] of Object.entries(renderSets(b))) for (const f of renderFiles(r))
+    { fs.mkdirSync(path.join(dest, b.slug, 'renders', page), { recursive: true }); fs.copyFileSync(path.join(b.dir, 'renders', page, f), path.join(dest, b.slug, 'renders', page, f)); }
+}
 function bookJs(b, sprites = 'site') {
   const sc = b.pages.map(p => `/* ${p.name} */ Object.assign({name:${JSON.stringify(p.name)}},\n${p.lines},\n${p.scene})`).join(',\n\n');
   const casts = (fs.existsSync(CDIR) ? fs.readdirSync(CDIR) : []).filter(f => f.endsWith('.js')).sort().map(f => read(path.join(CDIR, f)));
@@ -56,7 +65,11 @@ function bookJs(b, sprites = 'site') {
   if (sprites === 'data') for (const [cast, set] of Object.entries(sets)) for (const name of Object.keys(set))
     data[cast + '/' + name] = 'data:image/png;base64,' + fs.readFileSync(path.join(CDIR, cast, name + '.png')).toString('base64');
   const spr = `const SPRITES=${JSON.stringify(sets)},SPRITE_BASE=${JSON.stringify(sprites === 'server' ? '/sprites/' : '../sprites/')},SPRITE_DATA=${JSON.stringify(data)};`;
-  return [read(path.join(ENG, 'runtime/shapes.js')), read(path.join(ENG, 'runtime/cast.js')), spr, ...casts, b.helpers,
+  const rs = renderSets(b), rdata = {}, mime = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' };
+  if (sprites === 'data') for (const [page, r] of Object.entries(rs)) for (const f of renderFiles(r))
+    rdata[page + '/' + f] = `data:${mime[f.split('.').pop()]};base64,` + fs.readFileSync(path.join(b.dir, 'renders', page, f)).toString('base64');
+  const ren = `const RENDERS=${JSON.stringify(rs)},RENDER_BASE=${JSON.stringify(sprites === 'server' ? `/renders/${b.slug}/` : 'renders/')},RENDER_DATA=${JSON.stringify(rdata)};`;
+  return [read(path.join(ENG, 'runtime/shapes.js')), read(path.join(ENG, 'runtime/cast.js')), read(path.join(ENG, 'runtime/scenery.js')), read(path.join(ENG, 'runtime/diorama.js')), read(path.join(ENG, 'runtime/sky.js')), spr, ren, ...casts, b.helpers,
     `const BOOK=${JSON.stringify({ style: b.config.style || 'paper', cast: b.config.cast || 'paper' })};\n/* ---------- the pages, in cut order ---------- */\nconst SC=[\n${sc}\n];`, read(path.join(ENG, 'runtime/book.js'))].join('\n\n');
 }
 
@@ -114,6 +127,7 @@ function build(args) {
     const b = loadBook(slug), body = bookBody(b, !artifact, artifact ? 'data' : 'site');
     if (artifact) { write(path.join(OUT, slug + '.html'), body); console.log(`out/${slug}.html (page body, for publishing as an Artifact)`); continue; }
     write(path.join(dest, slug, 'index.html'), fill(SKELETON, { BODY: body }));
+    copyRenders(b, dest);
     for (const a of b.config.aliases || [])
       write(path.join(dest, a), `<!doctype html><meta charset="utf-8"><title>${esc(b.config.title)}</title><meta http-equiv="refresh" content="0; url=${slug}/"><p><a href="${slug}/">${esc(b.config.title)}</a></p>\n`);
     console.log(`${label}${slug}/index.html`);
@@ -141,7 +155,7 @@ function contact(args) {
   const taps = +(opt('taps') ?? 9);
   const out = path.join(SITE, slug, `contact-${taps}.html`);
   write(out, contactHtml(slug, taps));
-  copySprites(SITE);
+  copySprites(SITE); copyRenders(loadBook(slug), SITE);
   console.log(path.relative(ROOT, out) + '   (add ?style=ink to compare)');
 }
 function contactHtml(slug, taps = 9, sprites = 'site') {
@@ -183,7 +197,7 @@ function newPage(args) {
   console.log(`books/${slug}/pages/${page}/ created. Add '${page}' to books/${slug}/cut.js where it belongs in the story.`);
 }
 
-module.exports = { contactHtml, ROOT, BOOKS, FORMS, PBError, loadBook, bookBody, checkReport, init, newPage, shelf, fill, SKELETON, evalFile };
+module.exports = { renderSets, renderFiles, contactHtml, ROOT, BOOKS, FORMS, PBError, loadBook, bookBody, checkReport, init, newPage, shelf, fill, SKELETON, evalFile };
 
 if (require.main === module) {
   const [cmd, ...args] = process.argv.slice(2);
@@ -194,8 +208,9 @@ if (require.main === module) {
     else if (cmd === 'contact') contact(args);
     else if (cmd === 'edit') require('../editor/server.js').serve(args);
     else if (cmd === 'new') newPage(args);
+    else if (cmd === 'render') require('./render.js').render(args, { loadBook, ENG, ROOT });
     else if (cmd === 'sprite') console.log(require('./sprite.js').sprite(args, path.join(ENG, 'runtime/casts')));
-    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
+    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error('error: ' + (e instanceof PBError ? e.message : (e.stack || e)));
     process.exit(1);

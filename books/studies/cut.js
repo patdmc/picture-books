@@ -1,0 +1,10 @@
+([
+  'cover',
+  'moon-forest',
+  'night-sky',
+  'great-wave',
+  'great-falls',
+  'great-falls-painting',
+  'old-growth',
+  'coast',
+])
