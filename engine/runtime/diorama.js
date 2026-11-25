@@ -94,3 +94,36 @@ function rendered(page,t=0){const r=typeof RENDERS!=='undefined'&&RENDERS[page];
   if(r.kind==='video')return `<foreignObject x="0" y="0" width="800" height="500"><video xmlns="http://www.w3.org/1999/xhtml" src="${src(r.video)}" poster="${src(r.poster)}" autoplay="" loop="" muted="" playsinline="" style="width:100%;height:100%;display:block;object-fit:cover"></video></foreignObject>`;
   const i=Math.round(clamp(t,0,1)*(r.n-1));   // the nearest frame: blending two neighbours shows a double image of everything that moved
   return `<image href="${src(`f${String(i).padStart(3,'0')}.${r.ext}`)}" width="800" height="500" preserveAspectRatio="xMidYMid slice"/>`}
+
+/* ---------- rendered layers, on their own clocks ----------
+   A page baked with `picture-book render <slug> <page> --layers` has a picture of each sheet (lit at a few hours, or
+   once). renderedLayers puts them together live: each layer moves on a clock of its own, so the clouds can drift and
+   the sea keep its cadence while the day stands still, or the day can turn slowly under them.
+     spec.clocks: { day: {rate, at}, wind: {rate}, ... }   rate: turns a second (0 holds still); at: where it starts, 0..1
+     spec.moves:  { sheetId: { clock, speed, pivot, move: c => ({dx, dy, rot, opacity}) } }   c: the clock, 0..1
+   clocks passed in override the spec's, per clock: renderedLayers('coast', COAST_LAYERS, {day:{at:.22}}) holds sunset.
+   The day clock also chooses the light: each lit layer cross-fades between its pictures at the two nearest hours.
+   Returns '' when the page has no layer bake, so a scene can fall back: renderedLayers(...)||rendered(...)||drawing. */
+let LAYER_N=0;
+function renderedLayers(page,spec,clocks={}){const r=typeof RENDERS!=='undefined'&&RENDERS[page+'-layers'];if(!r)return '';
+  const dir=page+'-layers',src=file=>(RENDER_DATA&&RENDER_DATA[dir+'/'+file])||RENDER_BASE+dir+'/'+file,id='rl'+(++LAYER_N),H=r.hours;
+  const C={};for(const k of new Set([...Object.keys(spec.clocks||{}),...Object.keys(clocks)]))C[k]={rate:0,at:0,...(spec.clocks||{})[k],...clocks[k]};
+  const day=C.day||{rate:0,at:0};
+  // the hour pictures' weights at time t (the two hours either side, around the clock), as opacities stacked in order
+  const ops=t=>{t=((t%1)+1)%1;const n=H.length,w=H.map(()=>0);let i=H.findIndex(hh=>hh>t);
+    if(i<=0){const a=H[n-1],b=H[0]+1,u=((t<H[0]?t+1:t)-a)/(b-a);w[n-1]=1-u;w[0]=u}else{const u=(t-H[i-1])/(H[i]-H[i-1]);w[i-1]=1-u;w[i]=u}
+    let sum=0;return w.map(x=>{sum+=x;return x&&sum?x/sum:0})};
+  const keys=(name,n,fn)=>`@keyframes ${name}{${Array.from({length:n+1},(_,i)=>`${f(i/n*100)}%{${fn(i/n)}}`).join('')}}`;
+  const anim=(name,ck,speed)=>{const rate=(ck.rate||0)*speed;return `animation:${name} ${f(1/rate)}s linear infinite;animation-delay:${f(-(((ck.at||0)*speed)%1)/rate)}s`};
+  const pose=m=>`transform:translate(${f(m.dx||0)}px,${f(m.dy||0)}px) rotate(${f(m.rot||0)}deg);opacity:${f(m.opacity??1)}`;
+  let css='',out='';
+  r.layers.forEach((L,li)=>{const mv=(spec.moves||{})[L.id]||{},ck=C[mv.clock||'day']||{rate:0,at:0},speed=mv.speed||1,[px,py]=mv.pivot||[0,0],[x0,y0,x1,y1]=L.region;
+    let style=`transform-box:view-box;transform-origin:${px}px ${py}px;`;
+    if(mv.move){if(ck.rate){css+=keys(`${id}m${li}`,mv.steps||48,c=>pose(mv.move(c)));style+=anim(`${id}m${li}`,ck,speed)}else style+=pose(mv.move(((ck.at||0)*speed)%1))}
+    const img=(file,st)=>`<image href="${src(file)}" x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" preserveAspectRatio="none"${st?` style="${st}"`:''}/>`;
+    let inner;
+    if(L.files.length===1)inner=img(L.files[0]);
+    else if(day.rate)inner=L.files.map((file,k)=>{css+=keys(`${id}h${li}_${k}`,H.length*8,t=>`opacity:${f(ops(t)[k])}`);return img(file,anim(`${id}h${li}_${k}`,day,1))}).join('');
+    else{const o=ops(day.at||0);inner=L.files.map((file,k)=>o[k]>.002?img(file,`opacity:${f(o[k])}`):'').join('')}
+    out+=`<g style="${style}">${inner}</g>`});
+  return `<style>${css}</style>`+out}

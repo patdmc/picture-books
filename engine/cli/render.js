@@ -1,5 +1,7 @@
 // Render a page as a real paper diorama in Blender.
-//   node engine/cli/picture-book.js render <slug> <page> [--still T] [--samples N] [--frames N]
+//   node engine/cli/picture-book.js render <slug> <page> [--still T] [--samples N] [--frames N] [--layers [--only a,b]]
+// --layers bakes each sheet on its own (once per hour in the spec's layers.hours, or once) into renders/<page>-layers/,
+// for the browser to move on the scene's own clocks (rendered layers in engine/runtime/diorama.js).
 // The page's scene.js carries a `blender` spec (see engine/docs/RENDER.md). Each sheet is the SVG the page already
 // draws; Blender cuts it from cardstock, stands it at its depth, lights it, and renders every frame.
 // Output: books/<slug>/renders/<page>/ with numbered JPEG frames (for a slider) or loop.mp4 (for a scene that plays),
@@ -58,6 +60,7 @@ function render(args, { loadBook, ENG: eng, ROOT }) {
   const [slug, page] = args.filter((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--')));
   if (!slug || !page) throw new Error('usage: picture-book render <slug> <page> [--still T] [--samples N] [--frames N]');
   const b = loadBook(slug), spec = pageSpec(b, page), still = opt('still');
+  if (args.includes('--layers')) return renderLayers(b, page, spec, opt, { eng, ROOT });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-render-${slug}-${page}-`));
   const sheets = spec.sheets().map((s, i) => { const { svg, count } = sheetSvg(s.id, s.svg, i === 0), file = path.join(work, s.id + '.svg');
     fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true }; });
@@ -92,6 +95,39 @@ function render(args, { loadBook, ENG: eng, ROOT }) {
   fs.writeFileSync(path.join(dir, 'render.json'), JSON.stringify(meta, null, 2) + '\n');
   const bytes = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
   console.log(`${path.relative(process.cwd(), dir)}  ${meta.kind}, ${N} frames, ${(bytes / 1e6).toFixed(1)} MB`);
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+/* Bake a page's sheets one by one for live composition. Each sheet's region (stage units) is what the browser can
+   show of it as it moves; its pictures are lit at each hour of layers.hours, or once (at an hour, or 'glow': by its own
+   backlight alone). The manifest lists them back to front. */
+function renderLayers(b, page, spec, opt, { eng }) {
+  const L = spec.layers; if (!L) throw new Error(`books/${b.slug}/pages/${page}/scene.js: blender.layers is missing (see engine/docs/RENDER.md)`);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-layers-${b.slug}-${page}-`));
+  const sheets = spec.sheets().map((s, i) => { const { svg, count } = sheetSvg(s.id, s.svg, i === 0), file = path.join(work, s.id + '.svg');
+    fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true }; });
+  const only = opt('only') ? opt('only').split(',') : null;   // --only a,b: re-bake just these layers, keep the rest
+  const hours = L.hours, once = L.once || {}, need = [...new Set([...hours, ...Object.values(once).filter(v => typeof v === 'number')])];
+  const job = { mode: 'layers', size: [800, 500], lens: spec.lens || 200, focus: spec.focus ?? 4, fstop: 8, thick: spec.thick || .04,
+    paper: spec.paper || 'card', textures: path.join(eng, 'cli/blender/textures'), samples: +(opt('samples') || spec.samples || 64), exposure: spec.exposure || 0,
+    mist: [], sheets, frames: [], hourFrames: Object.fromEntries(need.map(t => [String(t), spec.frame(t)])),
+    layers: { scale: L.scale || 1.25, regions: L.regions || {}, once, hours, skyGlow: L.skyGlow, quality: L.quality, shadowless: L.shadowless || [], only } };
+  fs.writeFileSync(path.join(work, 'job.json'), JSON.stringify(job));
+  console.log(`${sheets.length} layers, ${hours.length} hours → ${work}`);
+  const r = spawnSync(BLENDER, ['-b', '--python', path.join(eng, 'cli/blender/diorama.py'), '--', path.join(work, 'job.json'), work], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const files = id => once[id] !== undefined ? [`${id}.webp`] : hours.map((_, i) => `${id}-h${i}.webp`);
+  const baked = sheets.filter(s => !only || only.includes(s.id));
+  const missing = baked.flatMap(s => files(s.id)).filter(f => !fs.existsSync(path.join(work, f)));
+  if (r.status !== 0 || missing.length) throw new Error(`Blender failed (exit ${r.status}; missing ${missing.slice(0, 3).join(', ')}); job in ${work}`);
+  const dir = path.join(b.dir, 'renders', page + '-layers');
+  if (!only) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  for (const s of baked) for (const f of files(s.id)) fs.copyFileSync(path.join(work, f), path.join(dir, f));
+  const meta = { kind: 'layers', hours, scale: job.layers.scale,
+    layers: sheets.map(s => ({ id: s.id, region: (L.regions || {})[s.id] || [-60, -60, 860, 560], files: files(s.id) })) };
+  fs.writeFileSync(path.join(dir, 'render.json'), JSON.stringify(meta, null, 2) + '\n');
+  const bytes = fs.readdirSync(dir).reduce((a, f) => a + fs.statSync(path.join(dir, f)).size, 0);
+  console.log(`${path.relative(process.cwd(), dir)}  ${meta.layers.length} layers, ${meta.layers.reduce((a, l) => a + l.files.length, 0)} pictures, ${(bytes / 1e6).toFixed(1)} MB`);
   fs.rmSync(work, { recursive: true, force: true });
 }
 module.exports = { render, sheetSvg };

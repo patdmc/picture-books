@@ -11,6 +11,7 @@
      - light: a key light that follows the sun across the front of the stage, warm when low, and a cool moonlight.
    A scene puts its own sheets in front (its horizon sheet must cover y >= horizon) and merges its frame with the sky's:
      const sky=daySky({horizon:300});  sheets: ()=>[...sky.sheets(), ...mine],  frame: t=>mergeFrames(sky.frame(t), mine(t))
+   For live layers, sky.layers holds the sky's clocks, moves, regions and once-baked sheets; a scene adds its own.
    sky.sun(t), sky.moon(t) ({x,y,up}: up is 1 at noon, 0 on the horizon), sky.day(t), sky.night(t) and sky.low(t) let the
    scene hang its own effects on the hour (a reflection on water, a lit window). Depths: the sky uses z 0..1. */
 /* torn: sheets a render tears by hand (see engine/docs/RENDER.md); sunGlow: how much the paper sun lights itself */
@@ -51,7 +52,14 @@ function daySky(o={}){const H=o.horizon??300,piv=o.pivot||[400,H],R=o.R??212,L=o
               {x:m.x,y:Math.min(m.y,H-40)-140,z:34,energy:.22*ny,color:'#9db4ff',size:18}],
       world:{color:mix('#b9cfe0','#18203a',ny),strength:.3-.22*ny},
       paint:{'#fff4d2':{glow:2.5},'#ffd866':{glow:o.sunGlow??.45},'#ffc34a':{glow:(o.sunGlow??.45)*.7},'#f2eedc':{glow:.08+.9*ny},'#ddd8c2':{glow:.05+.5*ny}}}}
-  return {sheets,frame,sun,moon,day,night,low,colorAt:t=>keyAt(keys,((t%1)+1)%1),horizon:H}}
+  /* for a layer bake (render --layers): how each sky sheet moves on its own clock, what of it can come into view,
+     and which are baked once: the scroll by its own backlight, the wheel in daylight; the rest are lit by the hour */
+  const layers={clocks:{day:{rate:0,at:.2},wind:{rate:1/90}},
+    moves:{sky:{clock:'day',move:t=>({dy:t*L}),steps:4},wheel:{clock:'day',pivot:piv,move:t=>({rot:t*360}),steps:8},
+      ...Object.fromEntries(clouds.map(c=>[c.id,{clock:'wind',speed:c.passes,move:k=>({dx:-k*P}),steps:4}]))},
+    regions:{sky:[-60,-L-60,860,560],wheel:[piv[0]-R-70,piv[1]-R-70,piv[0]+R+70,piv[1]+R+70],...Object.fromEntries(clouds.map(c=>[c.id,[-60,-60,P+860,H]]))},
+    once:{sky:'glow',wheel:.1},shadowless:['haze']};   // the haze is vellum: it lets light through, so it throws no shadow
+  return {sheets,frame,layers,sun,moon,day,night,low,colorAt:t=>keyAt(keys,((t%1)+1)%1),horizon:H}}
 /* several frames into one: sheet moves and paint are combined, lights add up, the last room light wins */
 function mergeFrames(...fs){const o={sheets:{},lights:[],paint:{}};
   for(const F of fs){Object.assign(o.sheets,F.sheets);Object.assign(o.paint,F.paint);o.lights.push(...(F.lights||[]));if(F.world)o.world=F.world;if(F.camera)o.camera=F.camera}return o}

@@ -138,10 +138,10 @@ function handler(port) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(html);
       }
-      const rp = /^\/renders\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+\.(jpg|png|mp4))$/.exec(u.pathname);   // rendered pages' frames, for the preview
+      const rp = /^\/renders\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+\.(jpg|png|mp4|webp))$/.exec(u.pathname);   // rendered pages' frames, for the preview
       if (rp) { const f = path.join(ROOT, 'books', rp[1], 'renders', rp[2], rp[3]);
         if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-        res.writeHead(200, { 'content-type': { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' }[rp[4]] }); return fs.createReadStream(f).pipe(res); }
+        res.writeHead(200, { 'content-type': { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', webp: 'image/webp' }[rp[4]] }); return fs.createReadStream(f).pipe(res); }
       const sp = /^\/sprites\/([a-z0-9-]+)\/([a-z0-9-]+)\.png$/.exec(u.pathname);   // image casts' pictures, for the preview
       if (req.method === 'GET' && sp) {
         const file = path.join(ROOT, 'engine/runtime/casts', sp[1], sp[2] + '.png');

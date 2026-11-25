@@ -413,5 +413,17 @@ function coastFrame(t){const S=COAST_SKY,s=S.sun(t),m=S.moon(t),low=S.low(t),day
   return mergeFrames(S.frame(t),{sheets:{glint:{dx:s.x-400,opacity:sunGlint},moonglint:{dx:m.x-400,opacity:night},swell:surge(0,6),roller:surge(.12,11),surf:surge(.26,20),shorefoam:{dy:7*Math.sin(2*Math.PI*(COAST.waves*t-.42)),dx:3*Math.cos(2*Math.PI*(COAST.waves*t-.42))}},
     paint:{'#ffe2a0':{color:mix('#fff3d6','#ffb45c',low),alpha:sunGlint,glow:(.2+.5*low)*sunGlint},'#e4eaf6':{alpha:night,glow:.9*night},
       '#4f8dbd':{color:mix(mix('#4f8dbd',S.colorAt(t),.18*low*day),'#1a2a48',night*.6),glow:.08*low*day},'#ffe08a':{glow:9*night}}})}
+/* the coast as live layers (render --layers): the sky's clocks and moves, plus the sea's own clock for the waves and
+   the foam, and the reflections riding the day clock under the sun and moon. By default the day holds at golden hour. */
+const coastSurge=(lag,amp)=>c=>({dy:-amp*Math.sin(2*Math.PI*(c-lag)),dx:amp*.25*Math.cos(2*Math.PI*(c-lag))});
+const COAST_LAYERS={hours:[0,.17,.22,.27,.5,.74],scale:1.25,
+  clocks:{...COAST_SKY.layers.clocks,sea:{rate:1/2.2}},
+  moves:{...COAST_SKY.layers.moves,
+    glint:{clock:'day',move:t=>({dx:COAST_SKY.sun(t).x-400,opacity:clamp((COAST_SKY.sun(t).up+.19)*5,0,1)})},
+    moonglint:{clock:'day',move:t=>({dx:COAST_SKY.moon(t).x-400,opacity:COAST_SKY.night(t)})},
+    swell:{clock:'sea',move:coastSurge(0,6)},roller:{clock:'sea',move:coastSurge(.12,11)},surf:{clock:'sea',move:coastSurge(.26,20)},
+    shorefoam:{clock:'sea',move:c=>({dy:7*Math.sin(2*Math.PI*(c-.42)),dx:3*Math.cos(2*Math.PI*(c-.42))})}},
+  regions:{...COAST_SKY.layers.regions,glint:[-320,290,1120,400],moonglint:[-320,290,1120,400]},
+  once:{...COAST_SKY.layers.once,glint:.2,moonglint:.5},shadowless:COAST_SKY.layers.shadowless};
 /* the coast flat and playing, for before it has been rendered (and for the editor) */
 const coastLive=()=>CUT_DEFS+liveScene(coastSheets(),coastFrame,{veil:t=>.62*COAST_SKY.night(t)+.18*(1-COAST_SKY.day(t))})+edgeLight;

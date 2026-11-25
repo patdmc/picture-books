@@ -137,7 +137,7 @@ for sh in JOB['sheets']:
                 tear(rim.data, .0005 * torn + .0002, n + 101, out=.00022 * (.6 + torn)); solid(rim, T)
                 rim.location.z += sh['z'] * CM + T / 2 - T * .9 + .000002 * n
                 rim.data.materials.clear(); rim.data.materials.append(paper('#f4efe3', 0, n % 2 if WASH else 0))
-                rim.parent = root; rim.matrix_parent_inverse = inv
+                rim.parent = root; rim.matrix_parent_inverse = inv; sh.setdefault('extra', []).append(rim)
             tear(ob.data, .00035 * torn, n); solid(ob, T)
         ob.location.z += sh['z'] * CM + T / 2 + .000002 * n            # pieces of one sheet a hair apart, later ones in front, as the SVG paints them
         me = ob.data
@@ -190,9 +190,7 @@ scene.cycles.device = 'GPU'; scene.cycles.samples = JOB['samples']; scene.cycles
 scene.render.resolution_x, scene.render.resolution_y = JOB['size']
 scene.view_settings.view_transform = 'Standard'; scene.view_settings.exposure = JOB['exposure']
 
-for fi, F in enumerate(JOB['frames']):
-    c = F.get('camera', {})
-    co.location = W(400 + c.get('dx', 0), 250 + c.get('dy', 0), JOB['focus']) + Vector((0, 0, D))
+def pose(F):   # put a frame's state on the stage: sheet moves, lights, room light, paint, mist
     for sid, (root, piv) in roots.items():
         m = F.get('sheets', {}).get(sid, {})
         root.location = W(piv[0] + m.get('dx', 0), piv[1] + m.get('dy', 0), 0)
@@ -209,6 +207,55 @@ for fi, F in enumerate(JOB['frames']):
     for ms in JOB['mist']:
         a = F.get('mist', {}).get(str(JOB['mist'].index(ms)))
         if a is not None: ms['mat'].node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = a
+
+if JOB.get('mode') == 'layers':
+    # ---------- layers: each sheet alone, at rest, through a flat camera framing its own region, with its shadow ----------
+    # The browser moves the layers on their own clocks (rendered layers in diorama.js), so each is baked once per hour
+    # (or once, for a sheet whose light does not change). A shadow catcher at the depth of the sheet behind keeps the
+    # sheet's own soft shadow in its picture, so the shadow travels with it.
+    LY = JOB['layers']; PX = LY['scale']
+    scene.render.film_transparent = True; scene.render.image_settings.file_format = 'WEBP'
+    scene.render.image_settings.color_mode = 'RGBA'; scene.render.image_settings.quality = LY.get('quality', 82)
+    cam.type = 'ORTHO'; cam.dof.use_dof = False; cam.sensor_fit = 'AUTO'
+    for ms in JOB['mist']: bpy.data.objects[f"mist{JOB['mist'].index(ms)}"].hide_render = True
+    objs = {sh['id']: sh['objs'] + sh.get('extra', []) for sh in JOB['sheets']}
+    zs = {sh['id']: sh['z'] for sh in JOB['sheets']}
+    bpy.ops.mesh.primitive_plane_add(size=1); catcher = bpy.context.active_object; catcher.is_shadow_catcher = True
+    catcher.scale = (S * 30000, S * 30000, 1)
+    def bake(sid, F, out, glow=None):
+        pose({k: v for k, v in F.items() if k != 'sheets'})
+        for k, os_ in objs.items():
+            for o in os_: o.hide_render = k != sid
+        behind = [z for k, z in zs.items() if z < zs[sid]]
+        catcher.hide_render = not behind or sid in LY.get('shadowless', []); catcher.location = W(400, 250, max(behind) if behind else 0)
+        r = LY['regions'].get(sid, [-60, -60, 860, 560]); w, h = r[2] - r[0], r[3] - r[1]
+        scene.render.resolution_x, scene.render.resolution_y = round(w * PX), round(h * PX)
+        cam.ortho_scale = max(w, h) * S; co.location = W((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 0) + Vector((0, 0, 1))
+        saved = []
+        if glow is not None:   # a backlit sheet baked by its own light alone
+            for o in objs[sid]:
+                for m in o.data.materials:
+                    b = m.node_tree.nodes['Principled BSDF']; saved.append((b, b.inputs['Emission Strength'].default_value)); b.inputs['Emission Strength'].default_value = glow
+        scene.render.filepath = out; bpy.ops.render.render(write_still=True)
+        for b, v in saved: b.inputs['Emission Strength'].default_value = v
+    n = 0
+    for sid in objs:
+        if LY.get('only') and sid not in LY['only']: continue
+        once = LY['once'].get(sid)
+        if once is not None:
+            F = {'lights': [], 'world': {'color': '#808080', 'strength': .3}} if once == 'glow' else JOB['hourFrames'][str(once)]
+            bake(sid, F, os.path.join(OUT, f'{sid}.webp'), glow=LY.get('skyGlow', .9) if once == 'glow' else None); n += 1
+        else:
+            for hi, hr in enumerate(LY['hours']):
+                bake(sid, JOB['hourFrames'][str(hr)], os.path.join(OUT, f'{sid}-h{hi}.webp')); n += 1
+        print(f'layer {sid} ({n} pictures)', file=sys.stderr, flush=True)
+    print('frame done', file=sys.stderr, flush=True)
+    sys.exit(0)
+
+for fi, F in enumerate(JOB['frames']):
+    c = F.get('camera', {})
+    co.location = W(400 + c.get('dx', 0), 250 + c.get('dy', 0), JOB['focus']) + Vector((0, 0, D))
+    pose(F)
     scene.render.filepath = os.path.join(OUT, f'f{fi:03d}.png')
     bpy.ops.render.render(write_still=True)
     print(f'frame {fi + 1}/{len(JOB["frames"])}', file=sys.stderr, flush=True)

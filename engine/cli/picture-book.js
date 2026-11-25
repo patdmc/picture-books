@@ -51,9 +51,9 @@ function copySprites(dest) {
 }
 // Rendered pages (picture-book render) keep their frames or loop video in books/<slug>/renders/<page>/ with a render.json.
 function renderSets(b) {
-  return Object.fromEntries(b.pages.map(p => [p.name, path.join(b.dir, 'renders', p.name, 'render.json')]).filter(([, f]) => fs.existsSync(f)).map(([n, f]) => [n, JSON.parse(read(f))]));
+  return Object.fromEntries(b.pages.flatMap(p => [p.name, p.name + '-layers']).map(n => [n, path.join(b.dir, 'renders', n, 'render.json')]).filter(([, f]) => fs.existsSync(f)).map(([n, f]) => [n, JSON.parse(read(f))]));
 }
-const renderFiles = r => r.kind === 'video' ? [r.video, r.poster] : Array.from({ length: r.n }, (_, i) => `f${String(i).padStart(3, '0')}.${r.ext}`);
+const renderFiles = r => r.kind === 'video' ? [r.video, r.poster] : r.kind === 'layers' ? r.layers.flatMap(l => l.files) : Array.from({ length: r.n }, (_, i) => `f${String(i).padStart(3, '0')}.${r.ext}`);
 function copyRenders(b, dest) {
   for (const [page, r] of Object.entries(renderSets(b))) for (const f of renderFiles(r))
     { fs.mkdirSync(path.join(dest, b.slug, 'renders', page), { recursive: true }); fs.copyFileSync(path.join(b.dir, 'renders', page, f), path.join(dest, b.slug, 'renders', page, f)); }
@@ -65,7 +65,7 @@ function bookJs(b, sprites = 'site') {
   if (sprites === 'data') for (const [cast, set] of Object.entries(sets)) for (const name of Object.keys(set))
     data[cast + '/' + name] = 'data:image/png;base64,' + fs.readFileSync(path.join(CDIR, cast, name + '.png')).toString('base64');
   const spr = `const SPRITES=${JSON.stringify(sets)},SPRITE_BASE=${JSON.stringify(sprites === 'server' ? '/sprites/' : '../sprites/')},SPRITE_DATA=${JSON.stringify(data)};`;
-  const rs = renderSets(b), rdata = {}, mime = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' };
+  const rs = renderSets(b), rdata = {}, mime = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', webp: 'image/webp' };
   if (sprites === 'data') for (const [page, r] of Object.entries(rs)) for (const f of renderFiles(r))
     rdata[page + '/' + f] = `data:${mime[f.split('.').pop()]};base64,` + fs.readFileSync(path.join(b.dir, 'renders', page, f)).toString('base64');
   const ren = `const RENDERS=${JSON.stringify(rs)},RENDER_BASE=${JSON.stringify(sprites === 'server' ? `/renders/${b.slug}/` : 'renders/')},RENDER_DATA=${JSON.stringify(rdata)};`;
@@ -210,7 +210,7 @@ if (require.main === module) {
     else if (cmd === 'new') newPage(args);
     else if (cmd === 'render') require('./render.js').render(args, { loadBook, ENG, ROOT });
     else if (cmd === 'sprite') console.log(require('./sprite.js').sprite(args, path.join(ENG, 'runtime/casts')));
-    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
+    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error('error: ' + (e instanceof PBError ? e.message : (e.stack || e)));
     process.exit(1);

@@ -85,3 +85,43 @@ hang its own effects on the hour: the coast uses them for the reflections on the
 The sky's sheets use depths 0–1 cm, so a scene's sheets start at about 1.1.
 
 `liveScene` plays any scene with a blender spec as CSS keyframes, so a page moves before it is rendered.
+
+## Live layers on their own clocks
+
+Instead of baking whole frames, a page can bake each sheet on its own and let the browser put them together, each
+moving on a clock of its own: the clouds drift and the sea keeps its cadence while the day holds still, or turns slowly.
+
+```sh
+node engine/cli/picture-book.js render <slug> <page> --layers             # every sheet, into books/<slug>/renders/<page>-layers/
+node engine/cli/picture-book.js render <slug> <page> --layers --only haze  # re-bake one sheet, keep the rest
+```
+
+The spec gets `layers` beside `sheets` and `frame`:
+
+```js
+layers: {
+  hours: [0, .17, .22, .27, .5, .74],     // the hours each lit sheet is baked at; the day clock cross-fades between them
+  scale: 1.25,                            // pixels per stage unit
+  clocks: { day: { rate: 0, at: .2 }, wind: { rate: 1/90 }, sea: { rate: 1/2.2 } },   // rate: turns a second; at: 0..1
+  moves: { surf: { clock: 'sea', move: c => ({ dy: -20 * Math.sin(2 * Math.PI * c) }) },
+           cloudsNear: { clock: 'wind', speed: 2, move: c => ({ dx: -c * 1800 }) } },  // also pivot, steps; opacity
+  regions: { cloudsNear: [-60, -60, 2660, 300] },   // what of a sheet can come into view as it moves (default: the frame + 60)
+  once: { sky: 'glow', wheel: .1 },       // baked once: by its own backlight, or lit at that hour
+  shadowless: ['haze'],                   // translucent sheets throw no shadow
+}
+```
+
+Each sheet is rendered alone, at rest, through a flat camera framing its region, onto transparency, with a shadow
+catcher at the depth of the sheet behind, so its own soft shadow is in its picture and travels with it. Moves must be
+slides, turns and fades (the layered-scenes rule), and a repeating move must come back to where it began at c = 1.
+
+`renderedLayers(page, spec, clocks)` (diorama.js) composes them as CSS animations. Clocks passed in override the spec's:
+
+```js
+draw(S) { return renderedLayers('coast', COAST_LAYERS, { day: { at: .5 } }) || rendered('coast') || coastLive() }  // night
+renderedLayers('coast', COAST_LAYERS, { day: { rate: 1/120 } })   // a two-minute day under the same clouds and sea
+renderedLayers('coast', COAST_LAYERS, { wind: { rate: 0 }, sea: { rate: 0, at: .3 } })   // everything still
+```
+
+`daySky(...).layers` carries the sky's own clocks, moves, regions and once-baked sheets; a scene spreads them into its own.
+The coast's 15 layers are 70 pictures, 4.3 MB, about 5½ minutes to bake.
