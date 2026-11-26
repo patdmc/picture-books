@@ -31,6 +31,9 @@ body{
   box-shadow:0 2px 0 rgba(0,0,0,.08), 0 10px 24px var(--shadow);
 }
 #stage{display:block; width:100%; height:auto; touch-action:pan-y; user-select:none; -webkit-user-select:none; transform:rotate(.5deg)}
+.sheet{position:relative}
+.world{position:absolute; left:14px; top:14px; width:calc(100% - 28px); aspect-ratio:8/5; transform:rotate(.5deg); touch-action:none; overflow:hidden}
+.world canvas{display:block; width:100%; height:100%}
 #cap{
   font-size:clamp(1.05rem, 2.4vw, 1.4rem); line-height:1.45; margin:14px auto 0; max-width:40ch; text-align:center;
   text-wrap:balance; min-height:4.4em; display:flex; align-items:center; justify-content:center;
@@ -55,6 +58,12 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 .pc{filter:drop-shadow(1.2px 2.2px 1.2px rgba(0,0,0,.3))}
 .t{font-family:var(--display); font-weight:700}
 .gloss{filter:none; opacity:.42; pointer-events:none}
+/* scenery: each layer is one sheet of paper with one shadow; deeper numbers stand higher off the page */
+.layer .pc{filter:none}
+.layer.d0{filter:drop-shadow(0 1px 1px rgba(0,0,0,.14))}
+.layer.d1{filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
+.layer.d2{filter:drop-shadow(1px 3px 3px rgba(0,0,0,.26))}
+.layer.d3{filter:drop-shadow(2px 5px 4px rgba(0,0,0,.32))}
 /* image casts: a photo carries its own shading, so only a soft cast shadow */
 .pc.sprite{filter:drop-shadow(2px 4px 4px rgba(0,0,0,.22)); stroke:none}
 .shadow{filter:none; opacity:.16}

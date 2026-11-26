@@ -1,0 +1,29 @@
+{
+  "about": "The Madison River, Yellowstone. Mockup: mflux-generate-flux2 flux2-klein-9b, img2img from an NPS photo of the Madison River at image strength .35, seed 1, 1200x752, cut-paper watercolour prompt.",
+  "mockup": "mockup.png",
+  "split": "depth",
+  "sky": true,
+  "page": {
+    "cap": "The Madison River at sunset, a ribbon of pink between pale banks and the dark ridges.",
+    "hint": "The clouds drift over the ridges."
+  },
+  "layers": [
+    {
+      "id": "ridges",
+      "z": 1.2,
+      "torn": 0.6
+    },
+    {
+      "id": "forest",
+      "z": 1.8,
+      "torn": 0.5
+    },
+    {
+      "id": "river",
+      "z": 2.4,
+      "ground": true,
+      "torn": 0.4
+    }
+  ],
+  "seed": 7
+}

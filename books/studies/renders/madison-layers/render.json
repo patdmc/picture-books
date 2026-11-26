@@ -1,0 +1,169 @@
+{
+  "kind": "layers",
+  "hours": [
+    0,
+    0.17,
+    0.22,
+    0.27,
+    0.5,
+    0.74
+  ],
+  "scale": 1.25,
+  "layers": [
+    {
+      "id": "sky",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "sky.webp"
+      ]
+    },
+    {
+      "id": "stars",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "stars.webp"
+      ]
+    },
+    {
+      "id": "haze",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "haze-h0.webp",
+        "haze-h1.webp",
+        "haze-h2.webp",
+        "haze-h3.webp",
+        "haze-h4.webp",
+        "haze-h5.webp"
+      ]
+    },
+    {
+      "id": "wheel",
+      "region": [
+        58,
+        -159,
+        742,
+        525
+      ],
+      "files": [
+        "wheel.webp"
+      ]
+    },
+    {
+      "id": "cloudsFar",
+      "region": [
+        -60,
+        -60,
+        2660,
+        183
+      ],
+      "files": [
+        "cloudsFar-h0.webp",
+        "cloudsFar-h1.webp",
+        "cloudsFar-h2.webp",
+        "cloudsFar-h3.webp",
+        "cloudsFar-h4.webp",
+        "cloudsFar-h5.webp"
+      ]
+    },
+    {
+      "id": "cloudsNear",
+      "region": [
+        -60,
+        -60,
+        2660,
+        183
+      ],
+      "files": [
+        "cloudsNear-h0.webp",
+        "cloudsNear-h1.webp",
+        "cloudsNear-h2.webp",
+        "cloudsNear-h3.webp",
+        "cloudsNear-h4.webp",
+        "cloudsNear-h5.webp"
+      ]
+    },
+    {
+      "id": "hills",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "hills-h0.webp",
+        "hills-h1.webp",
+        "hills-h2.webp",
+        "hills-h3.webp",
+        "hills-h4.webp",
+        "hills-h5.webp"
+      ]
+    },
+    {
+      "id": "ridges",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "ridges-h0.webp",
+        "ridges-h1.webp",
+        "ridges-h2.webp",
+        "ridges-h3.webp",
+        "ridges-h4.webp",
+        "ridges-h5.webp"
+      ]
+    },
+    {
+      "id": "forest",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "forest-h0.webp",
+        "forest-h1.webp",
+        "forest-h2.webp",
+        "forest-h3.webp",
+        "forest-h4.webp",
+        "forest-h5.webp"
+      ]
+    },
+    {
+      "id": "river",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "river-h0.webp",
+        "river-h1.webp",
+        "river-h2.webp",
+        "river-h3.webp",
+        "river-h4.webp",
+        "river-h5.webp"
+      ]
+    }
+  ]
+}

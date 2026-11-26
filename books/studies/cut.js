@@ -14,4 +14,7 @@
   'coast-first-light',
   'coast-dawn',
   'seattle',
+  'hills',
+  'madison',
+  'yellowstone',
 ])

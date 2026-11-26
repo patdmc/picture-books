@@ -1,0 +1,19 @@
+{
+  "name": "Yellowstone",
+  "about": "Bounding box and landmarks from the researcher's survey, 2026-11-25. Coordinates: Wikipedia (Old Faithful, Chromatic Spring citing the MSU Yellowstone Geothermal Features Database, Grand Prismatic Spring, Yellowstone Falls, Artist Point, Madison River, Mount Washburn citing USGS GNIS) and TopoQuest GNIS label points (Lamar Valley 2630095, West Thumb 1596255). Old Faithful: NPS 'Explore Old Faithful', interval 102 +/- 10 min as of January 2025, 1.5 to 5 min, about 130 ft.",
+  "bbox": [44.13, -111.16, 45.11, -109.82],
+  "zoom": 11,
+  "grid": 220,
+  "landmarks": [
+    { "name": "Old Faithful", "lat": 44.46047, "lon": -110.82814 },
+    { "name": "Chromatic Pool", "lat": 44.4685, "lon": -110.8393 },
+    { "name": "Grand Prismatic", "lat": 44.525, "lon": -110.8381 },
+    { "name": "Lower Falls", "lat": 44.71806, "lon": -110.49611 },
+    { "name": "Artist Point", "lat": 44.72111, "lon": -110.47944 },
+    { "name": "Lamar Valley", "lat": 44.91289, "lon": -110.280852 },
+    { "name": "Madison Junction", "lat": 44.64222, "lon": -110.86556 },
+    { "name": "West Thumb", "lat": 44.427718, "lon": -110.532428 },
+    { "name": "Yellowstone Lake", "lat": 44.467, "lon": -110.367 },
+    { "name": "Mount Washburn", "lat": 44.79778, "lon": -110.43444 }
+  ]
+}

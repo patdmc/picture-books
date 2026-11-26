@@ -5,7 +5,14 @@ let idx=0,drag=null,moved=false,swipe=null,enterT=0;
 let Q;try{Q=new URLSearchParams(location.search)}catch(_){Q=new URLSearchParams()}
 function dress(sc){const st=Q.get('style')||sc.style||BOOK.style;STYLE=STYLES.includes(st)?st:'paper';useCast(Q.get('cast')||sc.cast||BOOK.cast);
   try{document.documentElement.dataset.style=STYLE;document.documentElement.dataset.cast=CAST}catch(_){}}
-function render(enter,focusKey){const sc=SC[idx];dress(sc);
+/* a world page (sc.world = {mount(host,S), unmount()}) gets a layer of its own over the stage, for a live 3D scene
+   (see engine/runtime/world.js); the stage's SVG stays underneath, drawn as usual, as its fallback and its frame */
+let WORLD=null;
+function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.world.unmount()}catch(_){}WORLD.host.remove();WORLD=null}
+  if(!sc.world)return;const host=document.createElement('div');host.className='world';sheet.insertBefore(host,stage.nextSibling);
+  ['pointerdown','pointermove','pointerup','wheel','click'].forEach(t=>host.addEventListener(t,e=>e.stopPropagation()));   // the world's own drags are not page swipes
+  try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
+function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
   art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S);
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;

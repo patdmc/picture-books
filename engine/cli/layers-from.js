@@ -108,18 +108,26 @@ function trace(mask, w, h, work, name) {
    magenta is an exact sky mask (art/<scene>/sky.png, kept). Depth cannot find the sky: a depth model puts far mountains
    at the same distance as the sky, and they would be lost with it. */
 function skyMask(art, mockup, seed) {
-  const file = path.join(art, 'sky.png');
-  if (!fs.existsSync(file)) isolate(mockup, null, seed, file, 'Keep this image exactly as it is, at the same size and in the same position, and change nothing '
-    + 'except the sky. Paint only the sky and the clouds solid flat magenta #FF00FF, right down to the tops of the mountains, hills, trees and buildings.');
+  const file = path.join(art, 'sky.png'), prompt = 'Keep this image exactly as it is, at the same size and in the same position, and change nothing '
+    + 'except the sky. Paint only the sky and the clouds solid flat magenta #FF00FF, right down to the tops of the mountains, hills, trees and buildings.';
+  // the model sometimes leaves the sky alone; then try again with the next seed, up to three times
+  for (let attempt = 0, s = seed; ; attempt++, s += 4) {
+    if (!fs.existsSync(file)) isolate(mockup, null, s, file, prompt);
+    const got = readSky(file);
+    if (got.share >= .03 || attempt === 2) { if (attempt) console.log(`sky: seed ${s} (after ${attempt} retr${attempt > 1 ? 'ies' : 'y'})`); return got; }
+    fs.rmSync(file);
+  }
+}
+function readSky(file) {
   const S = decodePNG(fs.readFileSync(file)), m = new Uint8Array(S.w * S.h);
   const mag = new Uint8Array(m.length);
   for (let i = 0; i < m.length; i++) { const r = S.px[i * 4], g = S.px[i * 4 + 1], b = S.px[i * 4 + 2]; mag[i] = r > 150 && b > 150 && g < 110 && Math.abs(r - b) < 90 ? 1 : 0; }
   // the sky is the magenta that reaches the top of the picture: the model also paints the sky's reflection in water,
   // which is enclosed by land and is not sky
-  const st = []; for (let x = 0; x < S.w; x++) if (mag[x]) { m[x] = 1; st.push(x); }
+  const st = []; for (let i = 0; i < S.w * Math.ceil(S.h * .04); i++) if (mag[i]) { m[i] = 1; st.push(i); }   // from the top rows: a border strip may not be painted
   while (st.length) { const i = st.pop(), x = i % S.w;
     for (const j of [x > 0 ? i - 1 : -1, x < S.w - 1 ? i + 1 : -1, i - S.w, i + S.w]) if (j >= 0 && j < m.length && mag[j] && !m[j]) { m[j] = 1; st.push(j); } }
-  return { w: S.w, h: S.h, m };
+  return { w: S.w, h: S.h, m, share: m.reduce((a, b) => a + b, 0) / m.length };
 }
 
 /* ---------- split by depth (the default) ----------
@@ -152,11 +160,11 @@ function depthBands(art, mockup, n, sky, seed) {
     for (let y = 0; y < D.h; y++) for (let x = 0; x < D.w; x++) { const cnt = new Int16Array(k + 1);
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && xx >= 0 && yy < D.h && xx < D.w) cnt[src[yy * D.w + xx] + 1]++; }
       let b = 0; for (let c = 1; c <= k; c++) if (cnt[c] > cnt[b]) b = c; band[y * D.w + x] = b - 1; } }
-  // the horizon: the lowest the sky comes down anywhere (98th percentile of the columns, to ignore a stray speck), so the
-  // hidden half of the sky's wheel never shows in a gap between towers
+  // the horizon: the lowest the sky comes down anywhere (the sky is one connected region, so there are no stray specks),
+  // so the hidden half of the sky's wheel never shows in a gap between towers or a valley between peaks
   const low = []; for (let x = 0; x < D.w; x += 4) { let y = -1; for (let yy = 0; yy < D.h; yy++) if (band[yy * D.w + x] === -1) y = yy; if (y >= 0) low.push(y); }
   low.sort((a, b) => a - b);
-  return { w: D.w, h: D.h, band, centres: C, horizon: sky && low.length ? low[Math.floor(low.length * .98)] : null };
+  return { w: D.w, h: D.h, band, centres: C, horizon: sky && low.length ? low[low.length - 1] : null };
 }
 
 function layersFrom(args, { BOOKS }) {
@@ -167,7 +175,7 @@ function layersFrom(args, { BOOKS }) {
   const redo = (opt('redo') || '').split(',').filter(Boolean), mockup = path.join(art, spec.mockup);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-layers-from-${scene}-`)), sheets = [];
   const byDepth = spec.layers.filter(L => (L.split || spec.split || 'depth') === 'depth');
-  const DB = byDepth.length ? depthBands(art, mockup, byDepth.length, spec.sky !== false, spec.seed ?? 7) : null;
+  const DB = byDepth.length ? depthBands(art, mockup, byDepth.length, spec.sky !== false, spec.skySeed ?? 7) : null;
   if (DB) { // what each band holds, as a share of the frame: check_scene.py reads this
     const share = j => DB.band.reduce((a, b) => a + (b === j ? 1 : 0), 0) / DB.band.length;
     const report = { sky: +share(-1).toFixed(3), layers: Object.fromEntries(byDepth.map((L, j) => [L.id, +share(j).toFixed(3)])), centres: DB.centres.map(c => +c.toFixed(3)) };
