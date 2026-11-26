@@ -1,0 +1,13 @@
+{
+  "name": "The Grand Canyon of the Yellowstone",
+  "about": "A 9 x 8 km window around the canyon at zoom 13 (about 13 m a pixel), to compare ways of making land from paper. Coordinates from the researcher's survey, 2026-11-25: Lower Falls and Upper Falls (Wikipedia, 'Yellowstone Falls'), Artist Point (Wikipedia, 'Artist Point'). The river's upstream point is read from the map, south of the Upper Falls.",
+  "bbox": [44.682, -110.545, 44.754, -110.435],
+  "zoom": 13,
+  "grid": 300,
+  "landmarks": [
+    { "name": "Lower Falls", "lat": 44.71806, "lon": -110.49611 },
+    { "name": "Upper Falls", "lat": 44.71278, "lon": -110.49972 },
+    { "name": "Artist Point", "lat": 44.72111, "lon": -110.47944 },
+    { "name": "River above the falls", "lat": 44.6990, "lon": -110.4990 }
+  ]
+}

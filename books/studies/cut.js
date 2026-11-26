@@ -1,8 +1,9 @@
+// newest work first, straight after the cover; the earlier studies follow
 ([
   'cover',
-  'moon-forest',
-  'night-sky',
-  'old-growth',
+  'madison',
+  'seattle',
+  'hills',
   'coast',
   'coast-hours',
   'coast-noon',
@@ -13,8 +14,7 @@
   'coast-midnight',
   'coast-first-light',
   'coast-dawn',
-  'seattle',
-  'hills',
-  'madison',
-  'yellowstone',
+  'old-growth',
+  'night-sky',
+  'moon-forest',
 ])
