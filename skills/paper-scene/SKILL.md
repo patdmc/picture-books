@@ -52,7 +52,7 @@ edit by hand in `layers.json`.
 | `data` | error | `data/<scene>.js` missing, or older than the spec or mockup: run `layers-from` |
 | `page` | error | the page is missing or not in `cut.js` |
 | `depth` | error/skip | no depth map (skip when every layer is redrawn by the model) |
-| `bands` | warn/skip | a layer holding under 2% of the frame, or a sky over 75% (land painted over), from `bands.json` |
+| `bands` | warn/skip | a layer holding under 2% of the frame, a sky under 3% (the mask failed) or over 75% (land painted over), from `bands.json` |
 | `bake` | warn | not baked, or the bake is older than the data |
 
 The allowed fields and ranges live in `scripts/schema.json`, which both scripts read.
@@ -111,8 +111,11 @@ When a band holds the wrong things:
 - **A layer is empty or near-empty:** use fewer layers.
 - **One continuous surface (a river, a meadow) is cut across:** that is the depth bands following distance, which a
   receding surface spans. Use fewer layers so it falls in one, or accept the step.
-- **Land was painted magenta in `sky.png`:** delete `sky.png` and run `layers-from` again (a new attempt), or set
-  `"seed"` in `layers.json` to another number first.
+- **Land was painted magenta in `sky.png`, or the sky is missing:** `layers-from` already retries an empty sky with
+  new seeds. Otherwise delete `sky.png`, set `"skySeed"` in `layers.json` to another number (default 7), and run it
+  again. `"seed"` is the model's seed for layers it redraws (`"split": "model"`), not the sky's or the mockup's.
+- **The mockup's own clouds are gone:** expected. The sky mask takes them with the sky, and the day sky's clouds
+  drift in their place.
 - **Something must move, or must be whole behind another layer:** give that layer `"split": "model"` and a `what`.
 - **None of these fixes it:** the mockup is the problem. Go back to step 1.
 

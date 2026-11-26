@@ -138,6 +138,8 @@ def check(repo: Path, book: str, scene: str) -> list[Finding]:
             for lid, share in rep.get("layers", {}).items():
                 if share < limits["min_layer"]:
                     notes.append(f"{lid} holds {share:.0%} of the frame: the depth model put almost nothing there (fewer layers, or split: model with a what)")
+            if spec.get("sky", True) and rep.get("sky", 0) < limits["min_sky"]:
+                notes.append(f"the sky is {rep.get('sky', 0):.0%} of the frame: the sky mask failed (delete sky.png and run layers-from again)")
             if rep.get("sky", 0) > limits["max_sky"]:
                 notes.append(f"the sky is {rep['sky']:.0%} of the frame: compare sky.png with the mockup, land may have been painted over")
             found.append(Finding("bands", "warn" if notes else "pass", "; ".join(notes) or f"sky {rep.get('sky', 0):.0%}, " + ", ".join(f"{k} {v:.0%}" for k, v in rep.get("layers", {}).items())))

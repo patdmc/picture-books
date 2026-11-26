@@ -33,6 +33,9 @@
     "layers": {
       "type": "array",
       "required": true
+    },
+    "skySeed": {
+      "type": "integer"
     }
   },
   "page": {
@@ -97,6 +100,7 @@
   ],
   "bands": {
     "min_layer": 0.02,
-    "max_sky": 0.75
+    "max_sky": 0.75,
+    "min_sky": 0.03
   }
 }

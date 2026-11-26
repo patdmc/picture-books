@@ -179,3 +179,9 @@ def test_scaffold_takes_the_caption_and_passes_its_spec_check(tmp_path):
     spec = json.loads((repo / "books" / "b" / "art" / "s" / "layers.json").read_text())
     assert spec["seed"] == 3 and spec["about"] == "made by hand" and spec["layers"][0] == {"id": "far", "z": 1.2, "torn": 0.5, "ground": True}
     assert status(check_scene.check(repo, "b", "s"), "spec") == "pass"
+
+
+def test_a_missing_sky_warns(tmp_path):
+    repo = book(tmp_path); art = make_scene(repo)
+    (art / "bands.json").write_text(json.dumps({"sky": 0.0, "layers": {"far": 0.5, "near": 0.5}}))
+    assert "mask failed" in next(f.message for f in check_scene.check(repo, "b", "s") if f.check == "bands")
