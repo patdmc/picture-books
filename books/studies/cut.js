@@ -1,6 +1,7 @@
 // newest work first, straight after the cover; the earlier studies follow
 ([
   'cover',
+  'bison',
   'madison',
   'seattle',
   'hills',

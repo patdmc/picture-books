@@ -1,0 +1,155 @@
+{
+  "about": "Bison crossing the road in Hayden Valley. Land: mflux-generate-flux2 flux2-klein-9b 1200x752 seed 41, prompt: Yellowstone's Hayden Valley at golden hour: a two-lane road running straight away from the viewer into the distance across a wide golden meadow, one small car stopped on the road in the middle distance, the Yellowstone River winding through the meadow, soft blue forested hills behind, a big open sky, as a handmade cut-paper diorama with watercolour-painted paper, torn deckled edges with white cores, layers stacked at different depths with soft real shadows between them, matte textured paper; full bleed, no border, no animals. Bison: the same model, 1024x768, seeds 51 52 53 (walking), 54 (grazing), 55 (calf), prompt: a single American bison facing right ... cut from kraft paper as a mostly flat side-profile cutout, like a pop-up card piece lifted slightly off the page: just a few shallow folds and scored creases ..., isolated on flat magenta; keyed with keyLayer and trimmed.",
+  "mockup": "mockup.png",
+  "split": "depth",
+  "sky": true,
+  "scene": {
+    "clocks": {
+      "herd": {
+        "rate": 0.03
+      }
+    }
+  },
+  "page": {
+    "cap": "In Hayden Valley the bison have right of way: the herd crosses, and the car waits.",
+    "hint": "The herd keeps coming; the day holds at golden hour."
+  },
+  "layers": [
+    {
+      "id": "ridges",
+      "z": 1.2,
+      "torn": 0.6
+    },
+    {
+      "id": "meadow",
+      "z": 1.8,
+      "torn": 0.5
+    },
+    {
+      "id": "road",
+      "z": 2.3,
+      "ground": true,
+      "torn": 0.3
+    },
+    {
+      "id": "far-1",
+      "split": "piece",
+      "file": "walk-52.png",
+      "at": [
+        240,
+        282,
+        72
+      ],
+      "z": 2.55,
+      "walk": {
+        "from": -160,
+        "to": 960,
+        "phase": 0.05,
+        "speed": 0.8
+      }
+    },
+    {
+      "id": "far-2",
+      "split": "piece",
+      "file": "graze.png",
+      "at": [
+        350,
+        284,
+        72
+      ],
+      "z": 2.6,
+      "walk": {
+        "from": -160,
+        "to": 960,
+        "phase": 0.2,
+        "speed": 0.8,
+        "bob": 1
+      }
+    },
+    {
+      "id": "far-3",
+      "split": "piece",
+      "file": "calf.png",
+      "at": [
+        440,
+        286,
+        46
+      ],
+      "z": 2.65,
+      "walk": {
+        "from": -160,
+        "to": 960,
+        "phase": 0.33,
+        "speed": 0.8,
+        "stride": 22
+      }
+    },
+    {
+      "id": "far-4",
+      "split": "piece",
+      "file": "walk-51.png",
+      "at": [
+        540,
+        282,
+        74
+      ],
+      "z": 2.7,
+      "walk": {
+        "from": -160,
+        "to": 960,
+        "phase": 0.52,
+        "speed": 0.8
+      }
+    },
+    {
+      "id": "near-1",
+      "split": "piece",
+      "file": "walk-53.png",
+      "at": [
+        160,
+        352,
+        130
+      ],
+      "z": 2.85,
+      "walk": {
+        "from": -200,
+        "to": 1000,
+        "phase": 0.0
+      }
+    },
+    {
+      "id": "near-2",
+      "split": "piece",
+      "file": "walk-51.png",
+      "at": [
+        380,
+        356,
+        136
+      ],
+      "z": 2.9,
+      "walk": {
+        "from": -200,
+        "to": 1000,
+        "phase": 0.42
+      }
+    },
+    {
+      "id": "near-3",
+      "split": "piece",
+      "file": "calf.png",
+      "at": [
+        520,
+        354,
+        84
+      ],
+      "z": 2.95,
+      "walk": {
+        "from": -200,
+        "to": 1000,
+        "phase": 0.5,
+        "stride": 26
+      }
+    }
+  ],
+  "skySeed": 11
+}
