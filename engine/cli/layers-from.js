@@ -19,8 +19,8 @@ const EDIT = path.join(os.homedir(), '.local/bin/mflux-generate-flux2-edit'), DE
 const POTRACE = ['/opt/homebrew/bin/potrace', '/usr/local/bin/potrace'].find(f => fs.existsSync(f)) || 'potrace';
 
 /* the model: one layer, whole, on magenta */
-function isolate(mockup, what, seed, out) {
-  const prompt = `Show only ${what} from this image, as one complete cut-paper piece in exactly the same paper, colours and style, `
+function isolate(mockup, what, seed, out, full) {
+  const prompt = full || `Show only ${what} from this image, as one complete cut-paper piece in exactly the same paper, colours and style, `
     + `with any part hidden behind nearer things filled in so it is whole. Remove everything else, including the sky, clouds `
     + `and everything in front of it, and put it on a perfectly flat solid magenta #FF00FF background.`;
   const { w, h } = decodePNG(fs.readFileSync(mockup));
@@ -103,12 +103,31 @@ function trace(mask, w, h, work, name) {
   return { tf: (/<g transform="([^"]+)"/.exec(s) || [, ''])[1], ds: [...s.matchAll(/<path d="([^"]+)"/g)].map(m => m[1].replace(/\s+/g, ' ')) };
 }
 
+/* ---------- the sky, found by the model ----------
+   The image model, asked to change nothing but paint the sky and clouds magenta, keeps the picture in place, so the
+   magenta is an exact sky mask (art/<scene>/sky.png, kept). Depth cannot find the sky: a depth model puts far mountains
+   at the same distance as the sky, and they would be lost with it. */
+function skyMask(art, mockup, seed) {
+  const file = path.join(art, 'sky.png');
+  if (!fs.existsSync(file)) isolate(mockup, null, seed, file, 'Keep this image exactly as it is, at the same size and in the same position, and change nothing '
+    + 'except the sky. Paint only the sky and the clouds solid flat magenta #FF00FF, right down to the tops of the mountains, hills, trees and buildings.');
+  const S = decodePNG(fs.readFileSync(file)), m = new Uint8Array(S.w * S.h);
+  const mag = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) { const r = S.px[i * 4], g = S.px[i * 4 + 1], b = S.px[i * 4 + 2]; mag[i] = r > 150 && b > 150 && g < 110 && Math.abs(r - b) < 90 ? 1 : 0; }
+  // the sky is the magenta that reaches the top of the picture: the model also paints the sky's reflection in water,
+  // which is enclosed by land and is not sky
+  const st = []; for (let x = 0; x < S.w; x++) if (mag[x]) { m[x] = 1; st.push(x); }
+  while (st.length) { const i = st.pop(), x = i % S.w;
+    for (const j of [x > 0 ? i - 1 : -1, x < S.w - 1 ? i + 1 : -1, i - S.w, i + S.w]) if (j >= 0 && j < m.length && mag[j] && !m[j]) { m[j] = 1; st.push(j); } }
+  return { w: S.w, h: S.h, m };
+}
+
 /* ---------- split by depth (the default) ----------
-   The local depth model estimates how far away each pixel of the mockup is (art/<scene>/depth.png, kept). Its depths
-   are grouped into one band per layer, plus the sky, which is dropped so the scene's own sky shows. Each band keeps the
-   mockup's own pixels, in place: nothing is redrawn or moved. What a nearer band hides is a hole in the band behind,
-   which is fine for sheets that do not move (a city, hills); a layer that moves needs "split": "model" to be whole. */
-function depthBands(art, mockup, n, sky) {
+   The local depth model estimates how far away each pixel of the mockup is (art/<scene>/depth.png, kept). Outside the
+   sky, its depths are grouped into one band per layer, far to near. Each band keeps the mockup's own pixels, in place:
+   nothing is redrawn or moved. A band runs on under every nearer band, so no cut leaves a gap; what it hides there
+   is covered. A layer that moves needs "split": "model" to be redrawn whole. */
+function depthBands(art, mockup, n, sky, seed) {
   const dfile = path.join(art, 'depth.png');
   if (!fs.existsSync(dfile)) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pb-depth-')), src = path.join(work, 'mockup.png');
@@ -118,13 +137,16 @@ function depthBands(art, mockup, n, sky) {
   }
   const D = decodePNG(fs.readFileSync(dfile)), d = new Float32Array(D.w * D.h);
   for (let i = 0; i < d.length; i++) d[i] = D.px[i * 4] / 255;   // brighter is nearer
-  // 1-D k-means over the depths, k = layers (+ sky), from evenly spaced starts
-  const k = n + (sky ? 1 : 0); let C = Array.from({ length: k }, (_, j) => (j + .5) / k);
+  const SK = sky ? skyMask(art, mockup, seed) : null;
+  if (SK && (SK.w !== D.w || SK.h !== D.h)) throw new Error(`the sky mask is ${SK.w}x${SK.h} but the depth map is ${D.w}x${D.h}`);
+  const isSky = i => SK ? SK.m[i] === 1 : false;
+  // 1-D k-means over the depths outside the sky, k = layers, from evenly spaced starts
+  const k = n; let C = Array.from({ length: k }, (_, j) => (j + .5) / k);
   for (let it = 0; it < 30; it++) { const S = C.map(() => [0, 0]);
-    for (let i = 0; i < d.length; i += 3) { let b = 0; for (let c = 1; c < k; c++) if (Math.abs(d[i] - C[c]) < Math.abs(d[i] - C[b])) b = c; S[b][0] += d[i]; S[b][1]++; }
+    for (let i = 0; i < d.length; i += 3) { if (isSky(i)) continue; let b = 0; for (let c = 1; c < k; c++) if (Math.abs(d[i] - C[c]) < Math.abs(d[i] - C[b])) b = c; S[b][0] += d[i]; S[b][1]++; }
     C = C.map((c, j) => S[j][1] ? S[j][0] / S[j][1] : c).sort((a, b) => a - b); }
   const band = new Int8Array(d.length);
-  for (let i = 0; i < d.length; i++) { let b = 0; for (let c = 1; c < k; c++) if (Math.abs(d[i] - C[c]) < Math.abs(d[i] - C[b])) b = c; band[i] = b - (sky ? 1 : 0); }
+  for (let i = 0; i < d.length; i++) { if (isSky(i)) { band[i] = -1; continue; } let b = 0; for (let c = 1; c < k; c++) if (Math.abs(d[i] - C[c]) < Math.abs(d[i] - C[b])) b = c; band[i] = b; }
   // clean the bands: each pixel takes the most common band in its 7x7 neighbourhood, twice
   for (let pass = 0; pass < 2; pass++) { const src = band.slice();
     for (let y = 0; y < D.h; y++) for (let x = 0; x < D.w; x++) { const cnt = new Int16Array(k + 1);
@@ -145,21 +167,26 @@ function layersFrom(args, { BOOKS }) {
   const redo = (opt('redo') || '').split(',').filter(Boolean), mockup = path.join(art, spec.mockup);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-layers-from-${scene}-`)), sheets = [];
   const byDepth = spec.layers.filter(L => (L.split || spec.split || 'depth') === 'depth');
-  const DB = byDepth.length ? depthBands(art, mockup, byDepth.length, spec.sky !== false) : null;
-  if (DB) console.log(`depth bands at ${DB.centres.map(c => c.toFixed(2)).join(', ')} (far to near${spec.sky !== false ? ', the first is sky' : ''})`);
+  const DB = byDepth.length ? depthBands(art, mockup, byDepth.length, spec.sky !== false, spec.seed ?? 7) : null;
+  if (DB) { // what each band holds, as a share of the frame: check_scene.py reads this
+    const share = j => DB.band.reduce((a, b) => a + (b === j ? 1 : 0), 0) / DB.band.length;
+    const report = { sky: +share(-1).toFixed(3), layers: Object.fromEntries(byDepth.map((L, j) => [L.id, +share(j).toFixed(3)])), centres: DB.centres.map(c => +c.toFixed(3)) };
+    fs.writeFileSync(path.join(art, 'bands.json'), JSON.stringify(report, null, 2) + '\n');
+    console.log(`depth bands at ${report.centres.join(', ')} far to near; sky ${(report.sky * 100).toFixed(0)}%, ${byDepth.map(L => `${L.id} ${(report.layers[L.id] * 100).toFixed(0)}%`).join(', ')}`); }
   for (const L of spec.layers) {
     if (DB && byDepth.includes(L)) {   // a band of the mockup, in place
       const j = byDepth.indexOf(L), M = decodePNG(fs.readFileSync(mockup)), w = M.w, h = M.h, k = 800 / w;
       if (DB.w !== w || DB.h !== h) throw new Error(`depth map is ${DB.w}x${DB.h} but the mockup is ${w}x${h}`);
       const img = { w, h, px: Buffer.from(M.px) }; let fill = false;
-      for (let i = 0; i < w * h; i++) { const on = DB.band[i] === j; img.px[i * 4 + 3] = on ? 255 : 0; if (on) fill = true; }
+      for (let i = 0; i < w * h; i++) { const on = DB.band[i] >= j; img.px[i * 4 + 3] = on ? 255 : 0; if (DB.band[i] === j) fill = true; }   // on under every nearer band
       if (!fill) { console.log(`${L.id}: empty band, skipped`); continue; }
       const { order, colours } = papers(img, 3), main = colours[order[0]];
       const t = trace(Uint8Array.from({ length: w * h }, (_, i) => img.px[i * 4 + 3] ? 1 : 0), w, h, work, L.id);
       let svg = `<g transform="scale(${k.toFixed(5)})"><g transform="${t.tf}">${t.ds.map(dd => `<path d="${dd}" fill="${main}"/>`).join('')}</g></g>`;
       if (L.ground) svg += `<path d="M-400,${(h * k - 2).toFixed(1)}L1200,${(h * k - 2).toFixed(1)}L1200,760L-400,760Z" fill="${main}"/>`;   // and on below the frame
       const cut = path.join(art, L.id + '-cut.png'); fs.writeFileSync(cut, encodePNG(img));
-      sheets.push({ id: L.id, z: L.z, svg, ...(L.torn ? { torn: L.torn } : {}), print: { file: path.relative(path.join(BOOKS, slug), cut), tx: 0, ty: 0, sx: k, sy: k, w, h } });
+      // no white core on a depth band's tear unless asked: its cuts can cross one continuous surface (a river), where a pale rim reads as a seam
+      sheets.push({ id: L.id, z: L.z, svg, ...(L.torn ? { torn: L.torn, rim: L.rim ?? false } : {}), print: { file: path.relative(path.join(BOOKS, slug), cut), tx: 0, ty: 0, sx: k, sy: k, w, h } });
       console.log(`${L.id}: depth band ${j + 1}, outline in ${t.ds.length} piece(s), printed in place`);
       continue;
     }
