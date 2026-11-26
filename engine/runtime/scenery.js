@@ -28,7 +28,7 @@ function picLayer(set,name,x,y,hgt,depth=1){const s=(typeof SPRITES!=='undefined
 /* Sky as horizontal cut bands, each a little wavy, top colour to bottom colour. */
 function sky(c1,c2,bands=6,y1=420){let s=box(-10,-10,820,520,c1);for(let i=1;i<bands;i++){const y=i*y1/bands;
   s+=ridge(y,4,mix(c1,c2,i/(bands-1)),{seed:i*3+1,f1:2.2,f2:5,rough:1.2,n:40})}return s}
-function cloud(x,y,s,col=C.white){return poly(Array.from({length:22},(_,i)=>{const a=i/22*6.2832,r=(i%2?1:.86)*(1+.12*Math.sin(i*1.7));return [x+Math.cos(a)*48*s*r*1.6,y+Math.min(0,Math.sin(a))*34*s*r+Math.max(0,Math.sin(a))*10*s]}),col)}
+function skyCloud(x,y,s,col=C.white){return poly(Array.from({length:22},(_,i)=>{const a=i/22*6.2832,r=(i%2?1:.86)*(1+.12*Math.sin(i*1.7));return [x+Math.cos(a)*48*s*r*1.6,y+Math.min(0,Math.sin(a))*34*s*r+Math.max(0,Math.sin(a))*10*s]}),col)}
 function sunDisc(x,y,r,col=C.yellow){let s='';for(let i=0;i<14;i++){const a=i/14*6.2832;s+=poly([[x+Math.cos(a-.09)*r*1.15,y+Math.sin(a-.09)*r*1.15],[x+Math.cos(a)*r*1.55,y+Math.sin(a)*r*1.55],[x+Math.cos(a+.09)*r*1.15,y+Math.sin(a+.09)*r*1.15]],mix(col,C.orange,.3))}return s+circ(x,y,r,col)}
 /* Trees */
 function pine(x,y,hh,col=C.green,snow){let s=box(x-hh*.04,y-hh*.18,hh*.08,hh*.2,C.brown);

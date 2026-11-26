@@ -1,0 +1,186 @@
+{
+  "kind": "layers",
+  "hours": [
+    0,
+    0.17,
+    0.22,
+    0.27,
+    0.5,
+    0.74
+  ],
+  "scale": 1.25,
+  "layers": [
+    {
+      "id": "sky",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "sky.webp"
+      ]
+    },
+    {
+      "id": "stars",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "stars.webp"
+      ]
+    },
+    {
+      "id": "haze",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "haze-h0.webp",
+        "haze-h1.webp",
+        "haze-h2.webp",
+        "haze-h3.webp",
+        "haze-h4.webp",
+        "haze-h5.webp"
+      ]
+    },
+    {
+      "id": "wheel",
+      "region": [
+        58,
+        -92,
+        742,
+        592
+      ],
+      "files": [
+        "wheel.webp"
+      ]
+    },
+    {
+      "id": "cloudsFar",
+      "region": [
+        -60,
+        -60,
+        2660,
+        250
+      ],
+      "files": [
+        "cloudsFar-h0.webp",
+        "cloudsFar-h1.webp",
+        "cloudsFar-h2.webp",
+        "cloudsFar-h3.webp",
+        "cloudsFar-h4.webp",
+        "cloudsFar-h5.webp"
+      ]
+    },
+    {
+      "id": "cloudsNear",
+      "region": [
+        -60,
+        -60,
+        2660,
+        250
+      ],
+      "files": [
+        "cloudsNear-h0.webp",
+        "cloudsNear-h1.webp",
+        "cloudsNear-h2.webp",
+        "cloudsNear-h3.webp",
+        "cloudsNear-h4.webp",
+        "cloudsNear-h5.webp"
+      ]
+    },
+    {
+      "id": "hills0",
+      "region": [
+        0,
+        206,
+        2800,
+        560
+      ],
+      "files": [
+        "hills0-h0.webp",
+        "hills0-h1.webp",
+        "hills0-h2.webp",
+        "hills0-h3.webp",
+        "hills0-h4.webp",
+        "hills0-h5.webp"
+      ]
+    },
+    {
+      "id": "hills1",
+      "region": [
+        0,
+        207,
+        2800,
+        560
+      ],
+      "files": [
+        "hills1-h0.webp",
+        "hills1-h1.webp",
+        "hills1-h2.webp",
+        "hills1-h3.webp",
+        "hills1-h4.webp",
+        "hills1-h5.webp"
+      ]
+    },
+    {
+      "id": "hills2",
+      "region": [
+        0,
+        280,
+        2800,
+        560
+      ],
+      "files": [
+        "hills2-h0.webp",
+        "hills2-h1.webp",
+        "hills2-h2.webp",
+        "hills2-h3.webp",
+        "hills2-h4.webp",
+        "hills2-h5.webp"
+      ]
+    },
+    {
+      "id": "hills3",
+      "region": [
+        0,
+        283,
+        2800,
+        560
+      ],
+      "files": [
+        "hills3-h0.webp",
+        "hills3-h1.webp",
+        "hills3-h2.webp",
+        "hills3-h3.webp",
+        "hills3-h4.webp",
+        "hills3-h5.webp"
+      ]
+    },
+    {
+      "id": "hills4",
+      "region": [
+        0,
+        340,
+        2800,
+        560
+      ],
+      "files": [
+        "hills4-h0.webp",
+        "hills4-h1.webp",
+        "hills4-h2.webp",
+        "hills4-h3.webp",
+        "hills4-h4.webp",
+        "hills4-h5.webp"
+      ]
+    }
+  ]
+}

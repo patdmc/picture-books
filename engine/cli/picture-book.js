@@ -60,6 +60,17 @@ function copyRenders(b, dest) {
   for (const [page, r] of Object.entries(renderSets(b))) for (const f of renderFiles(r))
     { fs.mkdirSync(path.join(dest, b.slug, 'renders', page), { recursive: true }); fs.copyFileSync(path.join(b.dir, 'renders', page, f), path.join(dest, b.slug, 'renders', page, f)); }
 }
+// The runtime's scripts, in load order. They share one global scope with the book's helpers and data, so a name
+// declared twice silently takes the later one (globalClashes finds that).
+const RUNTIME = ['shapes.js', 'cast.js', 'scenery.js', 'diorama.js', 'sky.js', 'world.js'];
+// Top-level names declared by more than one source: [{name, where: [label...]}]. A `function` redeclared in a later
+// script replaces the earlier one without an error, which is how two different cloud() helpers once broke pages.
+function globalClashes(sources) {
+  const seen = new Map();
+  for (const [label, src] of sources) for (const m of src.matchAll(/^(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|(?:const|let|var|class)\s+([A-Za-z_$][\w$]*))/gm)) {
+    const n = m[1] || m[2]; if (!seen.has(n)) seen.set(n, new Set()); seen.get(n).add(label); }
+  return [...seen].filter(([, w]) => w.size > 1).map(([name, w]) => ({ name, where: [...w] }));
+}
 function bookJs(b, sprites = 'site') {
   const sc = b.pages.map(p => `/* ${p.name} */ Object.assign({name:${JSON.stringify(p.name)}},\n${p.lines},\n${p.scene})`).join(',\n\n');
   const casts = (fs.existsSync(CDIR) ? fs.readdirSync(CDIR) : []).filter(f => f.endsWith('.js')).sort().map(f => read(path.join(CDIR, f)));
@@ -71,7 +82,7 @@ function bookJs(b, sprites = 'site') {
   if (sprites === 'data') for (const [page, r] of Object.entries(rs)) for (const f of renderFiles(r))
     rdata[page + '/' + f] = `data:${mime[f.split('.').pop()]};base64,` + fs.readFileSync(path.join(b.dir, 'renders', page, f)).toString('base64');
   const ren = `const RENDERS=${JSON.stringify(rs)},RENDER_BASE=${JSON.stringify(sprites === 'server' ? `/renders/${b.slug}/` : 'renders/')},RENDER_DATA=${JSON.stringify(rdata)};`;
-  return [read(path.join(ENG, 'runtime/shapes.js')), read(path.join(ENG, 'runtime/cast.js')), read(path.join(ENG, 'runtime/scenery.js')), read(path.join(ENG, 'runtime/diorama.js')), read(path.join(ENG, 'runtime/sky.js')), spr, ren, ...casts, b.helpers,
+  return [...RUNTIME.map(f => read(path.join(ENG, 'runtime', f))), spr, ren, ...casts, b.helpers,
     `const BOOK=${JSON.stringify({ style: b.config.style || 'paper', cast: b.config.cast || 'paper' })};\n/* ---------- the pages, in cut order ---------- */\nconst SC=[\n${sc}\n];`, read(path.join(ENG, 'runtime/book.js'))].join('\n\n');
 }
 
@@ -88,6 +99,10 @@ function check(slug) { console.log(checkReport(slug)); }
 // Draws every page of a book in every style and cast; returns the report (ok or WARN lines). Throws on a broken page.
 function checkReport(slug) {
   const b = loadBook(slug), out = [];
+  const sources = [...RUNTIME.map(f => [`engine/runtime/${f}`, read(path.join(ENG, 'runtime', f))]), [`books/${slug}/helpers.js + data`, b.helpers]];
+  const clash = globalClashes(sources);
+  if (clash.length) throw new PBError(`the same top-level name is declared in more than one script (the later one silently wins): `
+    + clash.map(c => `${c.name} in ${c.where.join(' and ')}`).join('; '));
   const el = () => new Proxy(function () {}, { get: (t, k) => k === 'querySelectorAll' ? () => [] : k === 'dataset' ? {} : el(), set: () => true, apply: () => el() });
   if (b.config.form && !FORMS.includes(b.config.form)) out.push(`WARN book.config.js: unknown form '${b.config.form}' (one of ${FORMS.join(', ')})`);
   let at = '';
@@ -199,7 +214,7 @@ function newPage(args) {
   console.log(`books/${slug}/pages/${page}/ created. Add '${page}' to books/${slug}/cut.js where it belongs in the story.`);
 }
 
-module.exports = { renderSets, renderFiles, contactHtml, ROOT, BOOKS, FORMS, PBError, loadBook, bookBody, checkReport, init, newPage, shelf, fill, SKELETON, evalFile };
+module.exports = { RUNTIME, globalClashes, renderSets, renderFiles, contactHtml, ROOT, BOOKS, FORMS, PBError, loadBook, bookBody, checkReport, init, newPage, shelf, fill, SKELETON, evalFile };
 
 if (require.main === module) {
   const [cmd, ...args] = process.argv.slice(2);
@@ -212,8 +227,9 @@ if (require.main === module) {
     else if (cmd === 'new') newPage(args);
     else if (cmd === 'layers-from') console.log(require('./layers-from.js').layersFrom(args, { BOOKS }));
     else if (cmd === 'render') require('./render.js').render(args, { loadBook, ENG, ROOT });
+    else if (cmd === 'world') console.log(require('./world.js').world(args, { loadBook, RUNTIME, ENG, ROOT, renderSets, renderFiles }));
     else if (cmd === 'sprite') console.log(require('./sprite.js').sprite(args, path.join(ENG, 'runtime/casts')));
-    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | layers-from <slug> <scene> [--redo id] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
+    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | world <slug> <page> | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | layers-from <slug> <scene> [--redo id] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error('error: ' + (e instanceof PBError ? e.message : (e.stack || e)));
     process.exit(1);

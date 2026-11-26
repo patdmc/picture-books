@@ -125,3 +125,26 @@ renderedLayers('coast', COAST_LAYERS, { wind: { rate: 0 }, sea: { rate: 0, at: .
 
 `daySky(...).layers` carries the sky's own clocks, moves, regions and once-baked sheets; a scene spreads them into its own.
 The coast's 15 layers are 70 pictures, 4.3 MB, about 5½ minutes to bake.
+
+## Worlds: scenes wider than the page
+
+A world is a layer-baked scene with some layers that repeat sideways, so a camera can travel through it
+(`engine/runtime/world.js`). The page still shows one frame; the player flies over the whole.
+
+```sh
+node engine/cli/picture-book.js render studies hills --layers     # bake (each band is a strip one period + blend wide)
+node engine/cli/picture-book.js world studies hills               # site/worlds/studies-hills/index.html
+```
+
+- **Tiled layers** repeat every `period` stage units. Draw them periodic: waves with a whole number of cycles per
+  period, anything placed modulo the period (`waveY`, and `rollingHills` for the trees). The bake is the strip
+  `[0, period + blend]`. Torn edges and washes are not periodic, so the player cross-fades the last `blend` units into
+  the first and the seam never shows.
+- **Wrapped layers** (the sky's clouds) are already whole tiles; the player only wraps their offset.
+- **Parallax** comes from depth: `(eye - front) / (eye - z)`, so the nearest band moves with the camera and the sky
+  not at all.
+- **Light**: a strip several frames wide needs light that is alike everywhere, so a world's lights are `type: 'sun'`
+  (parallel, from where the light stands toward `at`; energy in W/m²). Area lights fall off across the strip and the
+  tile would brighten and darken as it scrolls.
+- The scene's `world` field carries `{ tiles: {id: {period, blend, parallax}}, wrap: {id: {period, parallax}} }`;
+  `playWorld(canvas, page, {layers, world})` plays it on a canvas and returns `{cam: {x, v}, clocks, stop()}` to drive.

@@ -231,9 +231,15 @@ def pose(F):   # put a frame's state on the stage: sheet moves, lights, room lig
         root.rotation_euler = (0, 0, -math.radians(m.get('rot', 0)))
     Ls = F.get('lights', [])
     for i, Lt in enumerate(Ls):
-        lo = light(i); ld = lo.data
+        lo = light(i)
+        # type 'sun': parallel light from where the light stands toward `at`, alike everywhere (a world's strips are
+        # several frames wide, which a light at a point would light unevenly); energy is then W/m², size its angle in cm at 30 cm
+        kind = 'SUN' if Lt.get('type') == 'sun' else 'AREA'
+        if lo.data.type != kind: lo.data.type = kind
+        ld = lo.data
         lo.location = W(Lt['x'], Lt['y'], Lt['z']); ld.energy = Lt.get('energy', 1); ld.color = lin(Lt.get('color', '#ffffff'))
-        ld.size = Lt.get('size', 10) * CM
+        if kind == 'SUN': ld.angle = math.atan(Lt.get('size', 10) / 30)
+        else: ld.size = Lt.get('size', 10) * CM
         at = Lt.get('at', [400, 250, JOB['focus']]); lo.rotation_euler = (W(*at) - lo.location).to_track_quat('-Z', 'Y').to_euler()
     for lo in lights[len(Ls):]: lo.data.energy = 0
     w = F.get('world', {}); bg.inputs['Color'].default_value = lin(w.get('color', '#9eadb8')) + [1]; bg.inputs['Strength'].default_value = w.get('strength', .25)

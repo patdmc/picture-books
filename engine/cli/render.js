@@ -17,7 +17,7 @@ function pageSpec(b, page) {
   if (!p) throw new Error(`no page ${page} in books/${b.slug}/cut.js`);
   const ctx = vm.createContext({ console, Math });
   vm.runInContext('var SPRITES={},SPRITE_BASE="",SPRITE_DATA={},RENDERS={},RENDER_BASE="",RENDER_DATA={};', ctx);
-  for (const f of ['shapes.js', 'cast.js', 'scenery.js', 'diorama.js', 'sky.js']) vm.runInContext(fs.readFileSync(path.join(ENG(), 'runtime', f), 'utf8'), ctx, { filename: f });
+  for (const f of require('./picture-book.js').RUNTIME) vm.runInContext(fs.readFileSync(path.join(ENG(), 'runtime', f), 'utf8'), ctx, { filename: f });
   vm.runInContext(b.helpers, ctx, { filename: `books/${b.slug}/helpers.js` });
   const scene = vm.runInContext('(' + p.scene + ')', ctx, { filename: `books/${b.slug}/pages/${page}/scene.js` });
   if (!scene.blender) throw new Error(`books/${b.slug}/pages/${page}/scene.js has no blender spec (see engine/docs/RENDER.md)`);

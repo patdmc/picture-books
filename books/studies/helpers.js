@@ -184,3 +184,7 @@ const COAST_HOURS=[['coast-noon','Noon',0],['coast-afternoon','Afternoon',.15],[
   ['coast-dusk','Dusk',.29],['coast-midnight','Midnight',.5],['coast-first-light','First light',.69],['coast-dawn','Dawn',.745]];
 const coastAt=at=>renderedLayers('coast',COAST_LAYERS,{day:{at}})||coastLive();
 
+
+/* rolling hills: a world wider than the page (engine/runtime/world.js). The page shows one frame of it;
+   `picture-book world studies hills` builds the player that flies over it. */
+const HILLS=rollingHills({horizon:250});
