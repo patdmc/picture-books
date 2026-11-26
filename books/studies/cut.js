@@ -13,4 +13,5 @@
   'coast-midnight',
   'coast-first-light',
   'coast-dawn',
+  'seattle',
 ])

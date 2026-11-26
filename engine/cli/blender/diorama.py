@@ -41,7 +41,7 @@ def paper(hexcol, glow=0, wash=0):
     mr = N.new('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = .95; mr.inputs['To Max'].default_value = 1.05
     L.new(mot.outputs['Fac'], mr.inputs['Value'])
     # Mix nodes: their colour sockets are inputs 6 (A) and 7 (B) and output 2; the names are shared with float sockets
-    mul = N.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1
+    mul = N.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1; mul.name = 'tint'   # paint (input 6) times the paper's mottle or wash
     L.new(rgb.outputs[0], mul.inputs[6]); L.new(mr.outputs['Result'], mul.inputs[7])
     if WASH:   # a painted wash: the grey texture, about 6 cm a tile, mirrored so it never shows a seam
         mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (16, 16, 16); mp.inputs['Location'].default_value = (wash * .37, wash * .61, 0)
@@ -95,13 +95,30 @@ def solid(ob, t):   # give a flat cut piece its thickness
     md = ob.modifiers.new('card', 'SOLIDIFY'); md.thickness = t; md.offset = 0
     bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier=md.name)
 
+# ---------- printed paper ----------
+# A sheet made by layers-from carries the model's painting: printed on the card, placed exactly where its outline was
+# traced (stage = translate(tx,ty) scale(sx,sy) of the picture's pixels), with the wash's tooth still in the bump.
+printed_mats = {}
+def printed(sh):
+    if sh['id'] in printed_mats: return printed_mats[sh['id']]
+    P = sh['print']; m = paper('#ffffff', 0, 1 if WASH else 0).copy(); m.name = 'print-' + sh['id']
+    nt = m.node_tree; N, Lk = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.vector_type = 'POINT'
+    au, av = 1 / (S * P['sx'] * P['w']), 1 / (S * P['sy'] * P['h'])
+    mp.inputs['Scale'].default_value = (au, av, 1)
+    mp.inputs['Location'].default_value = (-(x0 / S + P['tx']) / (P['sx'] * P['w']), 1 - y1 / (S * P['sy'] * P['h']) + P['ty'] / (P['sy'] * P['h']), 0)
+    im = N.new('ShaderNodeTexImage'); im.image = bpy.data.images.load(P['file']); im.extension = 'EXTEND'
+    Lk.new(tc.outputs['Object'], mp.inputs['Vector']); Lk.new(mp.outputs['Vector'], im.inputs['Vector'])
+    Lk.new(im.outputs['Color'], nt.nodes['tint'].inputs[6])   # the painting, in place of a flat paint colour
+    printed_mats[sh['id']] = m; return m
+
 def repaint(hexcol, p):
   for key, m in mats.items():
     if not key.startswith(hexcol + '/'): continue
     nt = m.node_tree; bsdf = nt.nodes['Principled BSDF']
     nt.nodes['paint'].outputs[0].default_value = lin(p.get('color', hexcol)) + [1]
     bsdf.inputs['Emission Strength'].default_value = p.get('glow', 0)
-    bsdf.inputs['Alpha'].default_value = p.get('alpha', 1)
+    bsdf.inputs['Alpha'].default_value = p.get('alpha', 1) * m.get('a0', 1)   # a translucent piece keeps its own opacity
 
 # ---------- sheets ----------
 FILLS, frame, roots = {}, None, {}
@@ -152,8 +169,25 @@ for sh in JOB['sheets']:
         hexcol = FILLS.get(base, '#ff00ff').lower()
         am = re.search(r'-a(\d+)', base)
         m = paper(hexcol, sh.get('glow', 0), (n * 7 + len(sh['id'])) % 5 if WASH else 0)   # a sheet's glow: backlit paper (a sky) emits its own colour
+        if sh.get('print'): m = printed(sh)   # a layer cut from a painting: the painting is its paper
         if am:   # a translucent piece (a light shaft) gets its own material
             m = m.copy(); m.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = int(am.group(1)) / 100
+            if base.endswith('-s'):   # a soft glow: opacity falls smoothly from the centre to nothing at the rim
+                # measured from the piece's own centre, in units of its own half-width and half-height
+                bpy.context.view_layer.update(); bb = [Vector(v) for v in ob.bound_box]
+                cx, cy = (min(v.x for v in bb) + max(v.x for v in bb)) / 2, (min(v.y for v in bb) + max(v.y for v in bb)) / 2
+                rx, ry = max(1e-6, (max(v.x for v in bb) - min(v.x for v in bb)) / 2), max(1e-6, (max(v.y for v in bb) - min(v.y for v in bb)) / 2)
+                nt = m.node_tree; N, Lk = nt.nodes, nt.links; tcg = N.new('ShaderNodeTexCoord')
+                sub = N.new('ShaderNodeVectorMath'); sub.operation = 'SUBTRACT'; sub.inputs[1].default_value = (cx, cy, 0)
+                mul2 = N.new('ShaderNodeVectorMath'); mul2.operation = 'MULTIPLY'; mul2.inputs[1].default_value = (1 / rx, 1 / ry, 0)
+                ln = N.new('ShaderNodeVectorMath'); ln.operation = 'LENGTH'
+                fall = N.new('ShaderNodeMapRange'); fall.inputs['From Min'].default_value = 1; fall.inputs['From Max'].default_value = 0
+                sq = N.new('ShaderNodeMath'); sq.operation = 'POWER'; sq.inputs[1].default_value = 2.2
+                k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = int(am.group(1)) / 100
+                Lk.new(tcg.outputs['Object'], sub.inputs[0]); Lk.new(sub.outputs[0], mul2.inputs[0]); Lk.new(mul2.outputs[0], ln.inputs[0])
+                Lk.new(ln.outputs['Value'], fall.inputs['Value']); Lk.new(fall.outputs['Result'], sq.inputs[0]); Lk.new(sq.outputs[0], k.inputs[0])
+                Lk.new(k.outputs[0], nt.nodes['Principled BSDF'].inputs['Alpha'])
+            m['a0'] = int(am.group(1)) / 100; mats[f'{hexcol}/a{am.group(1)}/{sh["id"]}/{n}'] = m   # still repainted (a glow can light it)
         me.materials.clear(); me.materials.append(m)
         for p in me.polygons: p.use_smooth = False
         ob.parent = root; ob.matrix_parent_inverse = inv     # (matrix_world is stale until the next update; this is not)
@@ -235,7 +269,7 @@ if JOB.get('mode') == 'layers':
         if glow is not None:   # a backlit sheet baked by its own light alone
             for o in objs[sid]:
                 for m in o.data.materials:
-                    b = m.node_tree.nodes['Principled BSDF']; saved.append((b, b.inputs['Emission Strength'].default_value)); b.inputs['Emission Strength'].default_value = glow
+                    b = m.node_tree.nodes['Principled BSDF']; v = b.inputs['Emission Strength'].default_value; saved.append((b, v)); b.inputs['Emission Strength'].default_value = max(v, glow)   # a star brighter than the sky keeps its own
         scene.render.filepath = out; bpy.ops.render.render(write_still=True)
         for b, v in saved: b.inputs['Emission Strength'].default_value = v
     n = 0
@@ -243,7 +277,7 @@ if JOB.get('mode') == 'layers':
         if LY.get('only') and sid not in LY['only']: continue
         once = LY['once'].get(sid)
         if once is not None:
-            F = {'lights': [], 'world': {'color': '#808080', 'strength': .3}} if once == 'glow' else JOB['hourFrames'][str(once)]
+            F = {'lights': [], 'world': {'color': '#808080', 'strength': .3}, 'paint': next(iter(JOB['hourFrames'].values())).get('paint', {})} if once == 'glow' else JOB['hourFrames'][str(once)]
             bake(sid, F, os.path.join(OUT, f'{sid}.webp'), glow=LY.get('skyGlow', .9) if once == 'glow' else None); n += 1
         else:
             for hi, hr in enumerate(LY['hours']):

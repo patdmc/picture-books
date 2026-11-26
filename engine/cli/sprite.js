@@ -118,7 +118,7 @@ function keyGreen(img) {
 // complete sheet, so it is not trimmed, and each column is filled down from its lowest paper to the bottom edge:
 // a band that stops short in the picture still continues behind the layers in front of it.
 // A picture with no saturated backdrop (the far wall of a scene) is kept whole.
-function keyLayer(img) {
+function keyLayer(img, { fillDown = true } = {}) {
   const { w, h, px } = img;
   const hsv = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let hh = 0;
     if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
@@ -149,7 +149,7 @@ function keyLayer(img) {
     if (a > 0 && spill > 0 && hd(hsv(px[i], px[i + 1], px[i + 2])[0], HB) < 40) { px[i] -= spill; px[i + 2] -= spill; }
     px[i + 3] = Math.round(a * 255); }
   // fill down: below its lowest solid paper, each column repeats the strip of paper just above it, so the grain carries on
-  for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (px[(y * w + x) * 4 + 3] > 230) { yb = y; break; }
+  if (fillDown) for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (px[(y * w + x) * 4 + 3] > 230) { yb = y; break; }
     if (yb < 0 || yb === h - 1) continue;
     for (let y = yb + 1; y < h; y++) { const s = (Math.max(0, yb - 6 - (y - yb - 1) % 24) * w + x) * 4, i = (y * w + x) * 4;
       px[i] = px[s]; px[i + 1] = px[s + 1]; px[i + 2] = px[s + 2]; px[i + 3] = 255; } }
@@ -198,4 +198,4 @@ function sprite(args, CASTS_DIR) {
   fs.writeFileSync(man, JSON.stringify(Object.fromEntries(Object.entries(m).sort()), null, 2) + '\n');
   return `${path.relative(process.cwd(), file)}  ${img.w}×${img.h}`;
 }
-module.exports = { sprite, decodePNG, encodePNG };
+module.exports = { sprite, decodePNG, encodePNG, keyLayer };

@@ -33,7 +33,9 @@ function loadBook(slug) {
   });
   const onDisk = fs.readdirSync(path.join(dir, 'pages')).filter(n => fs.statSync(path.join(dir, 'pages', n)).isDirectory());
   const unused = onDisk.filter(n => !cut.includes(n));
-  const helpers = fs.existsSync(path.join(dir, 'helpers.js')) ? read(path.join(dir, 'helpers.js')) : '';
+  // helpers.js, then any generated data (books/<slug>/data/*.js, from layers-from), in name order
+  const data = fs.existsSync(path.join(dir, 'data')) ? fs.readdirSync(path.join(dir, 'data')).filter(f => f.endsWith('.js')).sort().map(f => read(path.join(dir, 'data', f))) : [];
+  const helpers = [fs.existsSync(path.join(dir, 'helpers.js')) ? read(path.join(dir, 'helpers.js')) : '', ...data].join('\n');
   return { slug, dir, config, cut, pages, helpers, unused };
 }
 
@@ -208,9 +210,10 @@ if (require.main === module) {
     else if (cmd === 'contact') contact(args);
     else if (cmd === 'edit') require('../editor/server.js').serve(args);
     else if (cmd === 'new') newPage(args);
+    else if (cmd === 'layers-from') console.log(require('./layers-from.js').layersFrom(args, { BOOKS }));
     else if (cmd === 'render') require('./render.js').render(args, { loadBook, ENG, ROOT });
     else if (cmd === 'sprite') console.log(require('./sprite.js').sprite(args, path.join(ENG, 'runtime/casts')));
-    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
+    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | layers-from <slug> <scene> [--redo id] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error('error: ' + (e instanceof PBError ? e.message : (e.stack || e)));
     process.exit(1);

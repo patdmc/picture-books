@@ -1,0 +1,32 @@
+{
+  "about": "Seattle from Kerry Park. Mockup: mflux-generate-flux2 flux2-klein-9b, img2img from a Kerry Park photo at strength .35, seed 1 (see README.md).",
+  "mockup": "mockup.png",
+  "seed": 7,
+  "layers": [
+    {
+      "id": "rainier",
+      "z": 1.2,
+      "torn": 0.6
+    },
+    {
+      "id": "towers",
+      "z": 2.0
+    },
+    {
+      "id": "front",
+      "z": 2.6
+    },
+    {
+      "id": "trees",
+      "z": 3.4,
+      "torn": 0.5,
+      "ground": true
+    }
+  ],
+  "split": "depth",
+  "sky": true,
+  "page": {
+    "cap": "Seattle from Kerry Park: the Needle, the towers and Rainier, cut from one painting.",
+    "hint": "The clouds drift past the mountain."
+  }
+}

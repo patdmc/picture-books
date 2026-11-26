@@ -1,0 +1,186 @@
+{
+  "kind": "layers",
+  "hours": [
+    0,
+    0.17,
+    0.22,
+    0.27,
+    0.5,
+    0.74
+  ],
+  "scale": 1.25,
+  "layers": [
+    {
+      "id": "sky",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "sky.webp"
+      ]
+    },
+    {
+      "id": "stars",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "stars.webp"
+      ]
+    },
+    {
+      "id": "haze",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "haze-h0.webp",
+        "haze-h1.webp",
+        "haze-h2.webp",
+        "haze-h3.webp",
+        "haze-h4.webp",
+        "haze-h5.webp"
+      ]
+    },
+    {
+      "id": "wheel",
+      "region": [
+        58,
+        -14,
+        742,
+        670
+      ],
+      "files": [
+        "wheel.webp"
+      ]
+    },
+    {
+      "id": "cloudsFar",
+      "region": [
+        -60,
+        -60,
+        2660,
+        328
+      ],
+      "files": [
+        "cloudsFar-h0.webp",
+        "cloudsFar-h1.webp",
+        "cloudsFar-h2.webp",
+        "cloudsFar-h3.webp",
+        "cloudsFar-h4.webp",
+        "cloudsFar-h5.webp"
+      ]
+    },
+    {
+      "id": "cloudsNear",
+      "region": [
+        -60,
+        -60,
+        2660,
+        328
+      ],
+      "files": [
+        "cloudsNear-h0.webp",
+        "cloudsNear-h1.webp",
+        "cloudsNear-h2.webp",
+        "cloudsNear-h3.webp",
+        "cloudsNear-h4.webp",
+        "cloudsNear-h5.webp"
+      ]
+    },
+    {
+      "id": "hills",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "hills-h0.webp",
+        "hills-h1.webp",
+        "hills-h2.webp",
+        "hills-h3.webp",
+        "hills-h4.webp",
+        "hills-h5.webp"
+      ]
+    },
+    {
+      "id": "rainier",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "rainier-h0.webp",
+        "rainier-h1.webp",
+        "rainier-h2.webp",
+        "rainier-h3.webp",
+        "rainier-h4.webp",
+        "rainier-h5.webp"
+      ]
+    },
+    {
+      "id": "towers",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "towers-h0.webp",
+        "towers-h1.webp",
+        "towers-h2.webp",
+        "towers-h3.webp",
+        "towers-h4.webp",
+        "towers-h5.webp"
+      ]
+    },
+    {
+      "id": "front",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "front-h0.webp",
+        "front-h1.webp",
+        "front-h2.webp",
+        "front-h3.webp",
+        "front-h4.webp",
+        "front-h5.webp"
+      ]
+    },
+    {
+      "id": "trees",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "trees-h0.webp",
+        "trees-h1.webp",
+        "trees-h2.webp",
+        "trees-h3.webp",
+        "trees-h4.webp",
+        "trees-h5.webp"
+      ]
+    }
+  ]
+}

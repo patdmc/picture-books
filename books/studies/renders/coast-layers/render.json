@@ -23,6 +23,18 @@
       ]
     },
     {
+      "id": "stars",
+      "region": [
+        -60,
+        -5060,
+        860,
+        560
+      ],
+      "files": [
+        "stars.webp"
+      ]
+    },
+    {
       "id": "haze",
       "region": [
         -60,
@@ -42,10 +54,10 @@
     {
       "id": "wheel",
       "region": [
-        118,
-        18,
-        682,
-        582
+        58,
+        -42,
+        742,
+        642
       ],
       "files": [
         "wheel.webp"
@@ -100,6 +112,18 @@
         "land-h3.webp",
         "land-h4.webp",
         "land-h5.webp"
+      ]
+    },
+    {
+      "id": "lamp",
+      "region": [
+        -60,
+        -60,
+        860,
+        560
+      ],
+      "files": [
+        "lamp.webp"
       ]
     },
     {

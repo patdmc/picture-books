@@ -37,17 +37,18 @@ function sheetSvg(id, svg, marker) {
     const clip = /clip-path="url\(#([^)]+)\)"/.exec(attrs);
     if (clip) { if (els.length && folds[clip[1]] !== undefined) els[els.length - 1].fold = folds[clip[1]]; return ''; }   // the shaded half
     if (/fill="(none|url)/.test(attrs) || !/fill="#/.test(attrs)) return '';
-    const e = { k: `@@${els.length}@@`, op: +(/ opacity="([.0-9]+)"/.exec(attrs) || [, 1])[1] };
+    const soft = / data-soft="([.0-9]+)"/.exec(attrs);   // a soft glow: full opacity in the id, faded in the material
+    const e = { k: `@@${els.length}@@`, op: soft ? +soft[1] : +(/ opacity="([.0-9]+)"/.exec(attrs) || [, 1])[1], soft: !!soft };
     els.push(e);
-    const rest = attrs.replace(/ (id|opacity|fill-opacity)="[^"]*"/g, ''), d = / d="([^"]+)"/.exec(rest);
+    const rest = attrs.replace(/ (id|opacity|fill-opacity|data-soft)="[^"]*"/g, ''), d = / d="([^"]+)"/.exec(rest);
     // a path of several parts (a fern's petals) becomes one shape per part: Blender fills overlapping parts even-odd
     const parts = tag === 'path' && d ? d[1].split(/(?=[Mm])/).filter(q => q.trim()) : [null];
     if (parts.length > 1 && /m/.test(d[1].replace(/^\s*m/, ''))) parts.splice(0, parts.length, null);   // relative moves: keep whole
-    return parts.map((q, j) => { const e2 = j ? { k: `@@${els.length}@@`, op: e.op } : e; if (j) els.push(e2);
+    return parts.map((q, j) => { const e2 = j ? { k: `@@${els.length}@@`, op: e.op, soft: e.soft } : e; if (j) els.push(e2);
       return `<${tag} id="${e2.k}"${q ? rest.replace(d[0], ` d="${q}"`) : rest}/>`; }).join('');
   });
   for (const e of els) {
-    const name = `${id}--${n++}` + (e.fold !== undefined ? `-f${String(e.fold).replace('-', 'm')}` : '') + (e.op < 1 ? `-a${Math.round(e.op * 100)}` : '');
+    const name = `${id}--${n++}` + (e.fold !== undefined ? `-f${String(e.fold).replace('-', 'm')}` : '') + (e.op < 1 || e.soft ? `-a${Math.round(e.op * 100)}` : '') + (e.soft ? '-s' : '');
     out = out.replace(e.k, name);
   }
   const mk = marker ? '<rect id="frame" x="0" y="0" width="800" height="500" fill="#ff0000"/>' : '';
@@ -63,7 +64,8 @@ function render(args, { loadBook, ENG: eng, ROOT }) {
   if (args.includes('--layers')) return renderLayers(b, page, spec, opt, { eng, ROOT });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-render-${slug}-${page}-`));
   const sheets = spec.sheets().map((s, i) => { const { svg, count } = sheetSvg(s.id, s.svg, i === 0), file = path.join(work, s.id + '.svg');
-    fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true }; });
+    fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true,
+      print: s.print ? { ...s.print, file: path.join(b.dir, s.print.file) } : null }; });
   const loop = spec.play === 'loop', N = still !== null ? 1 : +(opt('frames') || spec.frames || 24);
   const ts = still !== null ? [+still] : Array.from({ length: N }, (_, i) => loop ? i / N : N > 1 ? i / (N - 1) : 0);
   const size = spec.size || [1200, 750];
@@ -105,7 +107,8 @@ function renderLayers(b, page, spec, opt, { eng }) {
   const L = spec.layers; if (!L) throw new Error(`books/${b.slug}/pages/${page}/scene.js: blender.layers is missing (see engine/docs/RENDER.md)`);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `pb-layers-${b.slug}-${page}-`));
   const sheets = spec.sheets().map((s, i) => { const { svg, count } = sheetSvg(s.id, s.svg, i === 0), file = path.join(work, s.id + '.svg');
-    fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true }; });
+    fs.writeFileSync(file, svg); return { id: s.id, z: s.z, file, count, pivot: s.pivot || null, glow: s.glow || 0, torn: s.torn ?? spec.torn ?? 0, rim: s.rim ?? true,
+      print: s.print ? { ...s.print, file: path.join(b.dir, s.print.file) } : null }; });
   const only = opt('only') ? opt('only').split(',') : null;   // --only a,b: re-bake just these layers, keep the rest
   const hours = L.hours, once = L.once || {}, need = [...new Set([...hours, ...Object.values(once).filter(v => typeof v === 'number')])];
   const job = { mode: 'layers', size: [800, 500], lens: spec.lens || 200, focus: spec.focus ?? 4, fstop: 8, thick: spec.thick || .04,

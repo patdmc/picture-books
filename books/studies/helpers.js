@@ -123,7 +123,7 @@ function gfRock(x,y,w,hh,seed,lit='#a8794d',shade='#8a6038',depth=2){return fold
    In front of the sky: a headland with a lighthouse and a far island, the sea (whose top edge is the horizon), the
    sun's and moon's reflections, three rows of waves standing behind the beach's cut edge, rising and falling at a
    steady cadence with the far rows a little ahead so each wave arrives, the beach, and rocks and grass. */
-const COAST={horizon:300,waves:8};                       // waves: rise-and-fall cycles per day
+const COAST={horizon:300,waves:8,light:722};                       // light: the lighthouse's x                       // waves: rise-and-fall cycles per day
 const COAST_SKY=daySky({horizon:COAST.horizon});
 /* a row of swell: a long, low, flowing top edge (two slow waves of different lengths), closed far below so a surge
    never shows its bottom */
@@ -134,11 +134,14 @@ function foamCaps(y,amp,len,seed,x0=-300,x1=1100){let d='';const L2=len*.43;
   for(let c=x0,i=0;c<=x1;c+=len*.5,i++){if(h(i,seed,4)<-.35)continue;const a=c+len*(.05+.1*Math.abs(h(i,seed,1))),b=a+len*(.22+.18*Math.abs(h(i,seed,2))),top=[],bot=[];
     for(let k=0;k<=12;k++){const x=a+(b-a)*k/12,w=Math.sin(k/12*Math.PI)*(2.5+amp*.22);top.push([x,swellY(x,y,amp,len,seed)-.6]);bot.push([x,swellY(x,y,amp,len,seed)+w])}
     d+=smoothD(top.concat(bot.reverse()))}return d}
+/* the lighthouse, standing in the hill with its foot at (x, base): tower, red band, lamp room, roof */
+const lighthouse=(x,base)=>cut(`M${x},${base}L${x+2},${base-96}L${x+14},${base-96}L${x+16},${base}Z`,'#efe9dc',1)+cut(dRect(x+1,base-70,14,12),'#c4473a',1)
+  +cut(dRect(x-1,base-108,18,12),'#ffe08a',1)+cut(`M${x-3},${base-108}L${x+8},${base-120}L${x+19},${base-108}Z`,'#c4473a',1);
 function coastSheets(){CUT_ID=0;const H=COAST.horizon;
   const head=smoothD([[560,H+40],[600,H-20],[650,H-58],[700,H-70],[770,H-96],[840,H-120],[920,H-112],[1000,H-96],[1100,H-80],[1100,H+40]]);
   const isle=smoothD([[40,H+20],[70,H-8],[120,H-20],[170,H-12],[210,H+20]]);
   const land=folded(head,'#6c7f86','#56676e',840,1)+cut(isle,'#8597a0',1)
-    +cut(`M781,${H-80}L783,${H-176}L795,${H-176}L797,${H-80}Z`,'#efe9dc',1)+cut(dRect(782,H-150,14,12),'#c4473a',1)+cut(dRect(780,H-188,18,12),'#ffe08a',1)+cut(`M778,${H-188}L789,${H-200}L800,${H-188}Z`,'#c4473a',1);   // the lighthouse, standing in the hill
+    +lighthouse(COAST.light,H-66);   // the lighthouse, standing in the hill
   const sea=`<path d="M-400,${H}L1200,${H}L1200,760L-400,760Z" fill="#4f8dbd"/>`
     +`<path d="${Array.from({length:14},(_,i)=>{const x=-200+Math.abs(h(i,7,1))*1200,y=H+8+Math.abs(h(i,7,2))*36,l=40+Math.abs(h(i,7,3))*90;return dRect(x,y,l,2.6)}).join('')}" fill="#6aa6c2"/>`;
   const glintD=seed=>Array.from({length:26},(_,i)=>{const u=i/25,y=H+3+u*u*70,w=(10+u*70)*(.5+Math.abs(h(i,seed,1))),x=400+h(i,seed,2)*(8+u*40)-w/2;return dRect(x,y,w,1.6+u*2.4)}).join('');
@@ -150,7 +153,7 @@ function coastSheets(){CUT_ID=0;const H=COAST.horizon;
     +`<path d="${smoothD(beachTop.map(([x,y])=>[x,y+1]).concat(beachTop.slice().reverse().map(([x,y],i)=>[x,y+9+3*Math.sin(i*1.7)])))}" fill="#c4ab78"/>`;
   const rocks=gfRock(120,488,120,60,3,'#857a6c','#6b6256',4)+gfRock(205,500,70,36,5,'#857a6c','#6b6256',4)+gfRock(690,494,90,44,7,'#7d7366','#655c51',4)
     +cut(span3(-40,330,44,(x,i)=>[leaf(x,520,60+Math.abs(h(i,9,1))*40,-1.3-.4*h(i,9,2),''),leaf(x+8,520,50,-1.9,'')].join('')),'#7f8f4c',4);
-  return [...COAST_SKY.sheets(),{id:'land',z:1.1,svg:land},{id:'sea',z:1.6,svg:sea,torn:.4},{id:'glint',z:1.7,svg:`<path d="${glintD(3)}" fill="#ffe2a0"/>`},{id:'moonglint',z:1.75,svg:`<path d="${glintD(8)}" fill="#e4eaf6"/>`},
+  return [...COAST_SKY.sheets(),{id:'land',z:1.1,svg:land},{id:'lamp',z:1.15,svg:bloom(COAST.light+8,H-168,46,'#ffd98a',.6)},{id:'sea',z:1.6,svg:sea,torn:.4},{id:'glint',z:1.7,svg:`<path d="${glintD(3)}" fill="#ffe2a0"/>`},{id:'moonglint',z:1.75,svg:bloom(400,H+32,175,'#dfe6f6',.55,.15)+`<path d="${glintD(8).split('Z').filter((_,i)=>i%3===0).join('Z')}Z" fill="#e4eaf6"/>`},
     {id:'swell',z:2.2,svg:row(H+46,5,300,2,'#4a84b6','#e4eef2'),torn:.7},{id:'roller',z:2.8,svg:row(H+80,8,380,4,'#3f78ab','#ecf2f4'),torn:.7},
     {id:'surf',z:3.3,svg:row(H+116,11,460,6,'#376ea2','#f3f6f5'),torn:.7},{id:'beach',z:3.8,svg:beach,torn:.7},{id:'shorefoam',z:3.9,svg:shoreFoam,torn:1},{id:'rocks',z:4.6,svg:rocks}]}
 const span3=(x0,x1,step,fn)=>{let o='';for(let x=x0,i=0;x<x1;x+=step*(.75+.5*Math.abs(h(i,x0,1))),i++)o+=fn(x,i);return o};
@@ -160,7 +163,7 @@ function coastFrame(t){const S=COAST_SKY,s=S.sun(t),m=S.moon(t),low=S.low(t),day
   const surge=(lag,amp)=>({dy:-amp*Math.sin(2*Math.PI*(COAST.waves*t-lag)),dx:amp*.25*Math.cos(2*Math.PI*(COAST.waves*t-lag))});
   return mergeFrames(S.frame(t),{sheets:{glint:{dx:s.x-400,opacity:sunGlint},moonglint:{dx:m.x-400,opacity:night},swell:surge(0,6),roller:surge(.12,11),surf:surge(.26,20),shorefoam:{dy:7*Math.sin(2*Math.PI*(COAST.waves*t-.42)),dx:3*Math.cos(2*Math.PI*(COAST.waves*t-.42))}},
     paint:{'#ffe2a0':{color:mix('#fff3d6','#ffb45c',low),alpha:sunGlint,glow:(.2+.5*low)*sunGlint},'#e4eaf6':{alpha:night,glow:.9*night},
-      '#4f8dbd':{color:mix(mix('#4f8dbd',S.colorAt(t),.18*low*day),'#1a2a48',night*.6),glow:.08*low*day},'#ffe08a':{glow:9*night}}})}
+      '#4f8dbd':{color:mix(mix('#4f8dbd',S.colorAt(t),.18*low*day),'#1a2a48',night*.6),glow:.08*low*day},'#ffe08a':{glow:9*night},'#ffd98a':{alpha:night,glow:1.6*night},'#dfe6f6':{glow:.8*night}}})}
 /* the coast as live layers (render --layers): the sky's clocks and moves, plus the sea's own clock for the waves and
    the foam, and the reflections riding the day clock under the sun and moon. By default the day holds at golden hour. */
 const coastSurge=(lag,amp)=>c=>({dy:-amp*Math.sin(2*Math.PI*(c-lag)),dx:amp*.25*Math.cos(2*Math.PI*(c-lag))});
@@ -168,11 +171,11 @@ const COAST_LAYERS={hours:[0,.17,.22,.27,.5,.74],scale:1.25,
   clocks:{...COAST_SKY.layers.clocks,sea:{rate:1/2.2}},
   moves:{...COAST_SKY.layers.moves,
     glint:{clock:'day',move:t=>({dx:COAST_SKY.sun(t).x-400,opacity:clamp((COAST_SKY.sun(t).up+.19)*5,0,1)})},
-    moonglint:{clock:'day',move:t=>({dx:COAST_SKY.moon(t).x-400,opacity:COAST_SKY.night(t)})},
+    moonglint:{clock:'day',move:t=>({dx:COAST_SKY.moon(t).x-400,opacity:COAST_SKY.night(t)})},lamp:{clock:'day',move:t=>({opacity:COAST_SKY.night(t)})},
     swell:{clock:'sea',move:coastSurge(0,6)},roller:{clock:'sea',move:coastSurge(.12,11)},surf:{clock:'sea',move:coastSurge(.26,20)},
     shorefoam:{clock:'sea',move:c=>({dy:7*Math.sin(2*Math.PI*(c-.42)),dx:3*Math.cos(2*Math.PI*(c-.42))})}},
   regions:{...COAST_SKY.layers.regions,glint:[-320,290,1120,400],moonglint:[-320,290,1120,400]},
-  once:{...COAST_SKY.layers.once,glint:.2,moonglint:.5},shadowless:COAST_SKY.layers.shadowless};
+  once:{...COAST_SKY.layers.once,glint:.2,moonglint:.5,lamp:.5},shadowless:[...COAST_SKY.layers.shadowless,'lamp','moonglint']};
 /* the coast flat and playing, for before it has been rendered (and for the editor) */
 const coastLive=()=>CUT_DEFS+liveScene(coastSheets(),coastFrame,{veil:t=>.62*COAST_SKY.night(t)+.18*(1-COAST_SKY.day(t))})+edgeLight;
 
@@ -180,3 +183,4 @@ const coastLive=()=>CUT_DEFS+liveScene(coastSheets(),coastFrame,{veil:t=>.62*COA
 const COAST_HOURS=[['coast-noon','Noon',0],['coast-afternoon','Afternoon',.15],['coast-golden','Golden hour',.2],['coast-sunset','Sunset',.235],
   ['coast-dusk','Dusk',.29],['coast-midnight','Midnight',.5],['coast-first-light','First light',.69],['coast-dawn','Dawn',.745]];
 const coastAt=at=>renderedLayers('coast',COAST_LAYERS,{day:{at}})||coastLive();
+
