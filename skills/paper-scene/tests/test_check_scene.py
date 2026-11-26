@@ -185,3 +185,13 @@ def test_a_missing_sky_warns(tmp_path):
     repo = book(tmp_path); art = make_scene(repo)
     (art / "bands.json").write_text(json.dumps({"sky": 0.0, "layers": {"far": 0.5, "near": 0.5}}))
     assert "mask failed" in next(f.message for f in check_scene.check(repo, "b", "s") if f.check == "bands")
+
+
+def test_pieces_need_their_picture_and_a_place(tmp_path):
+    repo = book(tmp_path); art = make_scene(repo, layers=[{"id": "land", "z": 1.2},
+        {"id": "bison", "z": 2.0, "split": "piece", "file": "bison.png", "at": [100, 300, 80], "walk": {"from": -100, "to": 900}}])
+    assert "piece picture 'bison.png' is not in" in check_scene.check(repo, "b", "s")[0].message
+    (art / "bison.png").write_bytes(PNG)
+    assert status(check_scene.check(repo, "b", "s"), "spec") == "pass"
+    make_scene(repo, layers=[{"id": "land", "z": 1.2}, {"id": "bison", "z": 2.0, "split": "piece", "file": "bison.png", "at": [100, 300]}])
+    assert "needs at:" in check_scene.check(repo, "b", "s")[0].message

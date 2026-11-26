@@ -100,6 +100,25 @@ leave no gaps. It finds the horizon from the sky, writes `bands.json` (each band
 Read the line it prints: the sky's share and each layer's. Then look at `sky.png` beside the mockup: the magenta
 should be the sky and clouds and nothing else.
 
+### Animals and other things that move: pieces
+
+Things that walk across a scene are not cut from the mockup: they are pieces, each made on its own and stood on
+the stage. Make each one with the local model alone on flat magenta ("a single ..., facing right, the whole
+animal in frame, cut from kraft paper as a mostly flat side-profile cutout ... isolated on a perfectly flat solid
+magenta #FF00FF background"), a few poses and seeds; key and trim it (sprite.js `keyLayer` with
+`{fillDown:false}`), save it in `art/<scene>/`, and make the landscape mockup with "no animals". Then, after the
+depth layers in `layers.json`:
+
+```json
+{ "id": "near-1", "split": "piece", "file": "walk-53.png", "at": [160, 352, 130], "z": 2.85,
+  "walk": { "from": -200, "to": 1000, "phase": 0.0, "speed": 1, "stride": 34, "bob": 2, "rock": 1 } }
+```
+
+`at` is `[centre x, feet y, width]` in stage units (800 x 500). `walk` moves it across from `from` to `to` on the
+clock `clock` (default `herd`, set its rate in `"scene": {"clocks": {"herd": {"rate": 0.03}}}`), starting at
+`phase` of the way, at `speed` times the clock, with a rocking step every `stride` units. Give pieces depths in
+front of every land band; nearer rows larger, lower and a little faster.
+
 ### 4. Look, then bake
 
 Render a still at golden hour (`--still 0.2`) and at midnight (`--still 0.5`) and Read each. Both write the same

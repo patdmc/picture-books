@@ -90,6 +90,12 @@ def check(repo: Path, book: str, scene: str) -> list[Finding]:
         if isinstance(layer, dict):
             ids.append(layer.get("id"))
             zs.append(layer.get("z"))
+            if layer.get("split") == "piece":   # a ready-made cut-out: its picture, and where it stands
+                if not (art / str(layer.get("file", ""))).is_file():
+                    problems.append(f"layer {i + 1}: piece picture {layer.get('file')!r} is not in art/{scene}/")
+                at = layer.get("at")
+                if not (isinstance(at, list) and len(at) == 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in at)):
+                    problems.append(f"layer {i + 1}: a piece needs at: [centre x, feet y, width] in stage units")
             if layer.get("id") in SCHEMA["reserved_ids"]:
                 problems.append(f"layer {i + 1}: id {layer['id']!r} is taken by the day sky")
     if len(set(ids)) != len(ids):
@@ -121,7 +127,7 @@ def check(repo: Path, book: str, scene: str) -> list[Finding]:
     else:
         found.append(Finding("page", "error", f"pages/{scene} {'exists' if page.is_dir() else 'is missing'}, {'in' if in_cut else 'not in'} cut.js (layers-from makes both)"))
 
-    by_depth = [l for l in layers if isinstance(l, dict) and l.get("split", spec.get("split", "depth")) == "depth"]
+    by_depth = [l for l in layers if isinstance(l, dict) and l.get("split", spec.get("split", "depth")) == "depth"]   # pieces and model layers are not depth bands
     if not by_depth:
         found.append(Finding("depth", "skip", "no layer splits by depth"))
     else:

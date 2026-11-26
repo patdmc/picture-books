@@ -72,7 +72,8 @@
       "type": "string",
       "values": [
         "depth",
-        "model"
+        "model",
+        "piece"
       ]
     },
     "what": {
@@ -86,6 +87,15 @@
     },
     "rim": {
       "type": "boolean"
+    },
+    "file": {
+      "type": "string"
+    },
+    "at": {
+      "type": "array"
+    },
+    "walk": {
+      "type": "object"
     }
   },
   "placeholder": "TODO",
