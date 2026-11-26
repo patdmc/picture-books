@@ -36,6 +36,12 @@ One sheet of paper on a green cutting mat. Every shape is a flat polygon with sl
 
 - Last page of every how-to book. The commands are data in `lines.js` (`commands: [{cmd, note}]`); the runtime lists them under the caption, each with a copy button. The scene draws the hand back to page 1.
 
+## Scenery
+
+- **A scene is a stack of complete layers.** Each layer is a whole shape: it continues behind the layers in front of it and past the frame (sides and bottom). A background is never cut into.
+- **Motion moves whole layers.** A wave is a stack of wave shapes that move mostly together; a layer's detail rides on its body. Nothing that moves may uncover a hole or a frame edge.
+- Off-frame, a layer slopes away like its own back, never a flat shelf, so a shifted layer never shows a hard edge.
+
 ## Engine gotchas
 
 - Animate with the CSS `translate` property and `opacity` only. `scale` or `rotate` on a `<g>` that has a `transform` attribute moves it. Need rotation → nest an inner `<g class="shake">` with no attribute.
