@@ -36,6 +36,7 @@ def make_scene(repo: Path, layers=None, cap="A city at dusk.", done=True) -> Pat
         (root / "pages" / "s").mkdir(exist_ok=True)
         (root / "cut.js").write_text("([\n  'cover',\n  's',\n])\n")
         (art / "depth.png").write_bytes(PNG)
+        (art / "bands.json").write_text(json.dumps({"sky": 0.4, "layers": {"far": 0.3, "near": 0.3}}))
         time.sleep(0.01)
         (root / "renders" / "s-layers").mkdir(parents=True, exist_ok=True)
         (root / "renders" / "s-layers" / "render.json").write_text("{}")
@@ -151,3 +152,30 @@ def test_scaffold_rejects_bad_layers(tmp_path):
     assert new_scene.main([str(repo), "b", "s", "--mockup", str(mock), "--layer", "Far:1.2"]) == 2
     assert new_scene.main([str(repo), "b", "s", "--mockup", str(mock), "--layer", "far"]) == 2
     assert new_scene.main([str(repo), "b", "s", "--mockup", str(tmp_path / "none.png"), "--layer", "far:1.2"]) == 2
+
+
+def test_band_report_warns_on_an_empty_layer_and_a_huge_sky(tmp_path):
+    repo = book(tmp_path); art = make_scene(repo)
+    (art / "bands.json").write_text(json.dumps({"sky": 0.4, "layers": {"far": 0.3, "near": 0.3}}))
+    assert status(check_scene.check(repo, "b", "s"), "bands") == "pass"
+    (art / "bands.json").write_text(json.dumps({"sky": 0.8, "layers": {"far": 0.005, "near": 0.19}}))
+    msg = next(f.message for f in check_scene.check(repo, "b", "s") if f.check == "bands")
+    assert "far holds 0%" in msg and "sky is 80%" in msg
+    assert check_scene.main([str(repo), "b", "s", "--strict"]) == 1
+
+
+def test_band_report_missing_or_broken(tmp_path):
+    repo = book(tmp_path); art = make_scene(repo)
+    (art / "bands.json").unlink()
+    assert status(check_scene.check(repo, "b", "s"), "bands") == "skip"
+    (art / "bands.json").write_text("{nope")
+    assert status(check_scene.check(repo, "b", "s"), "bands") == "warn"
+
+
+def test_scaffold_takes_the_caption_and_passes_its_spec_check(tmp_path):
+    repo = book(tmp_path); mock = tmp_path / "m.png"; mock.write_bytes(PNG)
+    assert new_scene.main([str(repo), "b", "s", "--mockup", str(mock), "--layer", "far:1.2:torn=0.5:ground",
+                           "--cap", "A river at dusk.", "--hint", "Look.", "--about", "made by hand", "--seed", "3"]) == 0
+    spec = json.loads((repo / "books" / "b" / "art" / "s" / "layers.json").read_text())
+    assert spec["seed"] == 3 and spec["about"] == "made by hand" and spec["layers"][0] == {"id": "far", "z": 1.2, "torn": 0.5, "ground": True}
+    assert status(check_scene.check(repo, "b", "s"), "spec") == "pass"

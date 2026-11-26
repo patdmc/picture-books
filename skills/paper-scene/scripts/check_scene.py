@@ -7,6 +7,8 @@ Each check says whether that step of the procedure is done and current:
   data      data/<scene>.js exists and is newer than layers.json and the mockup (else: run layers-from)
   page      pages/<scene>/ exists and is in cut.js
   depth     the depth map layers-from made is on disk (skip when no layer splits by depth)
+  bands     what each depth band holds (bands.json from layers-from): warns on a near-empty layer, or a sky so large
+            that land was probably lost into it (skip when there is no report)
   bake      renders/<scene>-layers/render.json exists and is newer than the data (warn; --strict fails it)
 
 Usage:
@@ -125,6 +127,22 @@ def check(repo: Path, book: str, scene: str) -> list[Finding]:
     else:
         depth = art / "depth.png"
         found.append(Finding("depth", "pass" if depth.is_file() else "error", str(depth) if depth.is_file() else f"no {depth}: layers-from makes it"))
+
+    bands = art / "bands.json"
+    if not by_depth or not bands.is_file():
+        found.append(Finding("bands", "skip", "no band report (layers-from writes bands.json for depth layers)"))
+    else:
+        try:
+            rep = json.loads(bands.read_text())
+            limits, notes = SCHEMA["bands"], []
+            for lid, share in rep.get("layers", {}).items():
+                if share < limits["min_layer"]:
+                    notes.append(f"{lid} holds {share:.0%} of the frame: the depth model put almost nothing there (fewer layers, or split: model with a what)")
+            if rep.get("sky", 0) > limits["max_sky"]:
+                notes.append(f"the sky is {rep['sky']:.0%} of the frame: compare sky.png with the mockup, land may have been painted over")
+            found.append(Finding("bands", "warn" if notes else "pass", "; ".join(notes) or f"sky {rep.get('sky', 0):.0%}, " + ", ".join(f"{k} {v:.0%}" for k, v in rep.get("layers", {}).items())))
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError, AttributeError) as e:
+            found.append(Finding("bands", "warn", f"{bands} does not parse: {e}"))
 
     bake = root / "renders" / f"{scene}-layers" / "render.json"
     if not bake.is_file():

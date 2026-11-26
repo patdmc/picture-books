@@ -33,10 +33,17 @@ Run them with the repository's interpreter (`./.venv/bin/python`); the system `p
 
 ### The scripts
 
+They need only the standard library. Run them with `python3`, or with
+`~/github/open-knowledge-graph/.venv/bin/python` (it has pytest, for the tests); `research-team` has no `.venv`.
+
 ```bash
-new_scene.py   <repo> <book> <scene> --mockup PNG --layer ID:Z[:ground][:torn=N] [...] [--force]   # scaffold
-check_scene.py <repo> <book> <scene> [--json] [--strict]                                           # what is done
+new_scene.py   <repo> <book> <scene> --mockup PNG --layer ID:Z[:ground][:torn=N] [...] \
+               --cap "One sentence." --hint "Look at..." --about "how the mockup was made" [--seed N] [--force]
+check_scene.py <repo> <book> <scene> [--json] [--strict]
 ```
+
+The options after `ID:Z` may come in either order. With `--cap`, `--hint` and `--about` there is nothing left to
+edit by hand in `layers.json`.
 
 | check | severity | what it catches |
 |---|---|---|
@@ -45,6 +52,7 @@ check_scene.py <repo> <book> <scene> [--json] [--strict]                        
 | `data` | error | `data/<scene>.js` missing, or older than the spec or mockup: run `layers-from` |
 | `page` | error | the page is missing or not in `cut.js` |
 | `depth` | error/skip | no depth map (skip when every layer is redrawn by the model) |
+| `bands` | warn/skip | a layer holding under 2% of the frame, or a sky over 75% (land painted over), from `bands.json` |
 | `bake` | warn | not baked, or the bake is older than the data |
 
 The allowed fields and ranges live in `scripts/schema.json`, which both scripts read.
@@ -54,9 +62,9 @@ The allowed fields and ranges live in `scripts/schema.json`, which both scripts 
 ```bash
 ~/.local/bin/mflux-generate-flux2 --model flux2-klein-9b --width 1200 --height 752 --seed N --output M.png --prompt "..."
 ~/.local/bin/mflux-generate-flux2 ... --image-path photo.png --image-strength .35     # repaint a photo
-node engine/cli/picture-book.js layers-from <book> <scene> [--redo id]                # layers, data, page
-node engine/cli/picture-book.js render <book> <scene> --still 0.2                      # one frame, out/render-<book>-<scene>.png
-node engine/cli/picture-book.js render <book> <scene> --layers [--only id,id]          # bake for live play
+node engine/cli/picture-book.js layers-from <book> <scene> [--redo id]                # layers, data, page: about 45 s the first time, 5 s after
+node engine/cli/picture-book.js render <book> <scene> --still 0.2                      # one frame, about 70 s
+node engine/cli/picture-book.js render <book> <scene> --layers [--only id,id]          # bake for live play, about 5 min
 node engine/cli/picture-book.js build <book>                                           # site/<book>/
 ```
 
@@ -83,17 +91,33 @@ was made.
 
 ### 3. Layers, data and page
 
-`layers-from` runs the depth model on the mockup, groups the depths into one band per layer plus the sky, traces
-each band's outline, and prints the mockup's own pixels on it, in place. It finds the horizon from the sky band,
-writes `data/<scene>.js` (the sheets and a `skyScene`), and the first time makes the page and adds it to `cut.js`.
-About ten seconds. A band can hide parts of the band behind it; that is fine while nothing in front moves. A layer
-that moves needs `"split": "model"` with a `what` description, so the model redraws it whole.
+`layers-from` asks the image model to paint only the sky magenta, in place (`art/<scene>/sky.png`), runs the depth
+model on the mockup (`depth.png`), groups the depths outside the sky into one band per layer, traces each band's
+outline, and prints the mockup's own pixels on it, in place. Each band runs on under every nearer band, so the cuts
+leave no gaps. It finds the horizon from the sky, writes `bands.json` (each band's share of the frame), writes
+`data/<scene>.js` (the sheets and a `skyScene`), and the first time makes the page and adds it to `cut.js`.
+
+Read the line it prints: the sky's share and each layer's. Then look at `sky.png` beside the mockup: the magenta
+should be the sky and clouds and nothing else.
 
 ### 4. Look, then bake
 
-Render a still at golden hour (`--still 0.2`) and at midnight (`--still 0.5`) and look at both. If a band holds the
-wrong things, change the number of layers and run `layers-from` again; never edit `data/<scene>.js`. When it looks
-right, bake with `--layers` (about five minutes) and run `check_scene.py --strict`.
+Render a still at golden hour (`--still 0.2`) and at midnight (`--still 0.5`) and Read each. Both write the same
+file, `out/render-<book>-<scene>.png`: copy it away before the next render. Judge whether each band holds one kind
+of thing at one distance.
+
+When a band holds the wrong things:
+
+- **A layer is empty or near-empty:** use fewer layers.
+- **One continuous surface (a river, a meadow) is cut across:** that is the depth bands following distance, which a
+  receding surface spans. Use fewer layers so it falls in one, or accept the step.
+- **Land was painted magenta in `sky.png`:** delete `sky.png` and run `layers-from` again (a new attempt), or set
+  `"seed"` in `layers.json` to another number first.
+- **Something must move, or must be whole behind another layer:** give that layer `"split": "model"` and a `what`.
+- **None of these fixes it:** the mockup is the problem. Go back to step 1.
+
+Never edit `data/<scene>.js`. When it looks right, run the bake **in the background**: it takes about five minutes
+and prints `layer <id> (<n> pictures)` as it goes, ending with the size of the bake. Then `check_scene.py --strict`.
 
 ## Output
 

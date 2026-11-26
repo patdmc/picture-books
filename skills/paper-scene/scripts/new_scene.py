@@ -6,7 +6,9 @@ and a page caption left as the placeholder. The scaffold fails check_scene.py un
 scaffold is never mistaken for a scene.
 
 Usage:
-    new_scene.py <repo> <book> <scene> --mockup PNG --layer ID:Z[:ground][:torn=N] [...] [--force] [--json]
+    new_scene.py <repo> <book> <scene> --mockup PNG --layer ID:Z[:ground][:torn=N] [...]
+                 [--about TEXT] [--cap TEXT] [--hint TEXT] [--seed N] [--force] [--json]
+    The options after ID:Z may come in either order. Without --cap the caption is the placeholder.
 
 Exit codes: 0 written, 1 refused (exists without --force), 2 bad invocation.
 """
@@ -40,7 +42,8 @@ def parse_layer(text: str) -> dict:
     return layer
 
 
-def scaffold(repo: Path, book: str, scene: str, mockup: Path, layers: list[dict], force: bool = False) -> Path:
+def scaffold(repo: Path, book: str, scene: str, mockup: Path, layers: list[dict], force: bool = False,
+             about: str | None = None, cap: str | None = None, hint: str | None = None, seed: int | None = None) -> Path:
     art = repo / "books" / book / "art" / scene
     target = art / "layers.json"
     if target.exists() and not force:
@@ -48,13 +51,15 @@ def scaffold(repo: Path, book: str, scene: str, mockup: Path, layers: list[dict]
     art.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(mockup, art / "mockup.png")
     spec = {
-        "about": f"{scene}: mockup copied from {mockup.name}. Say how it was made (model, prompt, seed) here.",
+        "about": about or f"{scene}: mockup copied from {mockup.name}. Say how it was made (model, prompt, seed) here.",
         "mockup": "mockup.png",
         "split": "depth",
         "sky": True,
-        "page": {"cap": SCHEMA["placeholder"], "hint": "The clouds drift by."},
+        "page": {"cap": cap or SCHEMA["placeholder"], "hint": hint or "The clouds drift by."},
         "layers": layers,
     }
+    if seed is not None:
+        spec["seed"] = seed
     target.write_text(json.dumps(spec, indent=2) + "\n")
     return target
 
@@ -66,6 +71,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("scene")
     ap.add_argument("--mockup", type=Path, required=True)
     ap.add_argument("--layer", action="append", required=True, help="ID:Z[:ground][:torn=N], far to near")
+    ap.add_argument("--about")
+    ap.add_argument("--cap")
+    ap.add_argument("--hint")
+    ap.add_argument("--seed", type=int)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--json", action="store_true")
     try:
@@ -81,11 +90,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     try:
-        out = scaffold(args.repo, args.book, args.scene, args.mockup, layers, args.force)
+        out = scaffold(args.repo, args.book, args.scene, args.mockup, layers, args.force, args.about, args.cap, args.hint, args.seed)
     except FileExistsError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
-    print(json.dumps({"written": str(out)}) if args.json else f"{out}  (write page.cap, then run check_scene.py)")
+    todo = "" if args.cap else " (write page.cap)"
+    print(json.dumps({"written": str(out)}) if args.json else f"{out}{todo}; next: picture-book layers-from {args.book} {args.scene}")
     return 0
 
 
