@@ -10,5 +10,5 @@
     if(i===5)t+=circ(x+89,y+85,58,C.blue)+poly([[x+89,y+85],[x+89,y+27],[x+132,y+46],[x+147,y+85]],C.yellow);
     s+=`<g class="${c}">${t}</g>`}
    else if(i===n)s+=hot('Add a panel',box(x,y,178,170,C.dgrey)+txt(x+89,y+118,'+',100,C.white))}
-  return s+dev(752,486,.9,DEVS[0],{m:'happy',look:-1})},
+  return s+dev(752,486,.9,DEVS[0],{m:'happy',look:-1,hand2:[708,396]})},
 })

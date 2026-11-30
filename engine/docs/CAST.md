@@ -123,7 +123,7 @@ Two settings in `book.config.js`, both overridable on the URL for comparing (`?s
 - `dev(x,y,s,DEVS[0],{m:'happy',hand:[X,Y],hand2:[X,Y]})` puts the right and left hand somewhere on the stage. `foot`, `foot2`, `lean`, `tilt`, `pose` and `face` work the same way.
 - `only:'near'` draws just the near arm, to lay over something the Dev holds. Use it only when `CAST==='cutout'`.
 - `grab:true` makes the parts draggable. A scene's `drag(S,x,y,key)` gets the `data-drag` key of the part as its fourth argument.
-- `CUT_DESIGN` is the design page: use its `draw`, `tap` and `drag`. The design is kept in the reader's browser. `cutStar()` in a book's `helpers.js` makes that Dev play `DEVS[0]` in the whole book (see `books/dev-metric-v2`).
+- `CUT_DESIGN` is the design page: use its `draw`, `tap` and `drag`. The design is kept in the reader's browser. `cutStar()` in a book's `helpers.js` makes that Dev play `DEVS[0]` in the whole book (see `books/dev-metric`).
 - `once: true` on page 1 makes the story skip it when the last page goes round again. Use `go(SC.length,1)` on the last page.
 
 ## Image casts

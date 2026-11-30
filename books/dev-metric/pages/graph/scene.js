@@ -1,5 +1,6 @@
 ({
   bg: C.sky,
- draw(S){const g=graph(380,80,360,280,V1,C.red,{noline:!S.n,cls:'draw'});
-  return dev(190,460,1.7,DEVS[0],{m:S.n?'happy':'wow',look:1})+g.s+(S.n?metric(g.pts[7][0],g.pts[7][1],22,C.yellow,'pop'):hot('Graph the metric',metric(320,300,32)))},
+ draw(S){const on=S.n>0,g=graph(345,50,410,290,V1,C.red,{noline:!on,cls:'draw'}),held={m:'wow',look:1,pose:'happy',hand:[284,392],hand2:[268,336]};
+  if(on)return g.s+metric(g.pts[7][0],g.pts[7][1],22,C.yellow,'pop')+dev(200,472,1.9,DEVS[0],{m:'happy',look:1,hand:[338,282],lean:3});
+  return g.s+dev(200,472,1.9,DEVS[0],held)+hot('Graph the metric',giftCard(266,316,.62))+heldBy(200,472,1.9,DEVS[0],held)},
 })

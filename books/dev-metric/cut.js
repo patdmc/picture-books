@@ -1,6 +1,7 @@
 // The pages, in story order. Reorder, add or drop a page here.
 ([
   'cover',
+  'design',
   'graph',
   'thresholds',
   'ship',
@@ -12,7 +13,7 @@
   'runbook-3am',
   'around-the-world',
   'devs-join',
-  'more-eyes',
+  'weekend',
   'release-health',
   'automate',
   'ship-often',

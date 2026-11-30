@@ -1,4 +1,4 @@
 ({
   cap: 'They’re gonna want to graph it.',
-  hint: 'Tap the metric.',
+  hint: 'Tap the present.',
 })

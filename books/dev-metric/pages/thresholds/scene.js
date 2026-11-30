@@ -9,5 +9,5 @@
   s+=ribbon(g.pts,8,C.blue);const over=g.pts.filter((p,i)=>V2[i]>t);over.forEach(p=>s+=circ(p[0],p[1],10,C.red));
   s+=dragon(g.px1-52,ty-2,over.length>0);
   s+=`<g class="hot" data-drag="t" data-tap="t" tabindex="0" role="button" aria-label="Move the threshold line">`+strip(g.px0-14,ty,g.px1+14,ty,7,C.red)+box(g.px1+8,ty-17,62,34,C.red)+txt(g.px1+39,ty+6,'drag',17,C.white)+'</g>';
-  return s+dev(58,478,.95,DEVS[0],{m:over.length?'worry':'happy',look:1})},
+  return s+dev(58,478,.95,DEVS[0],{m:over.length?'worry':'happy',look:1,...(over.length?{}:{hand:[112,366]})})},
 })

@@ -145,8 +145,10 @@ function build(args) {
     if (artifact) { write(path.join(OUT, slug + '.html'), body); console.log(`out/${slug}.html (page body, for publishing as an Artifact)`); continue; }
     write(path.join(dest, slug, 'index.html'), fill(SKELETON, { BODY: body }));
     copyRenders(b, dest);
-    for (const a of b.config.aliases || [])
-      write(path.join(dest, a), `<!doctype html><meta charset="utf-8"><title>${esc(b.config.title)}</title><meta http-equiv="refresh" content="0; url=${slug}/"><p><a href="${slug}/">${esc(b.config.title)}</a></p>\n`);
+    for (const a of b.config.aliases || []) {
+      const to = '../'.repeat(a.split('/').length - 1) + slug + '/';   // an alias can sit in a folder
+      write(path.join(dest, a), `<!doctype html><meta charset="utf-8"><title>${esc(b.config.title)}</title><meta http-equiv="refresh" content="0; url=${to}"><p><a href="${to}">${esc(b.config.title)}</a></p>\n`);
+    }
     console.log(`${label}${slug}/index.html`);
   }
   if (artifact) return;
