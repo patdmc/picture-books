@@ -64,6 +64,7 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 .layer.d1{filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
 .layer.d2{filter:drop-shadow(1px 3px 3px rgba(0,0,0,.26))}
 .layer.d3{filter:drop-shadow(2px 5px 4px rgba(0,0,0,.32))}
+.grab{cursor:grab !important}
 /* image casts: a photo carries its own shading, so only a soft cast shadow */
 .pc.sprite{filter:drop-shadow(2px 4px 4px rgba(0,0,0,.22)); stroke:none}
 .shadow{filter:none; opacity:.16}

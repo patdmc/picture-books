@@ -36,6 +36,9 @@ body{
   box-shadow:0 2px 0 rgba(0,0,0,.08), 0 10px 24px var(--shadow);
 }
 #stage{display:block; width:100%; height:auto; touch-action:pan-y; user-select:none; -webkit-user-select:none; transform:rotate(.5deg)}
+.sheet{position:relative}
+.world{position:absolute; left:14px; top:14px; width:calc(100% - 28px); aspect-ratio:8/5; transform:rotate(.5deg); touch-action:none; overflow:hidden}
+.world canvas{display:block; width:100%; height:100%}
 #cap{
   font-size:clamp(1.05rem, 2.4vw, 1.4rem); line-height:1.45; margin:14px auto 0; max-width:40ch; text-align:center;
   text-wrap:balance; min-height:4.4em; display:flex; align-items:center; justify-content:center;
@@ -60,6 +63,13 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 .pc{filter:drop-shadow(1.2px 2.2px 1.2px rgba(0,0,0,.3))}
 .t{font-family:var(--display); font-weight:700}
 .gloss{filter:none; opacity:.42; pointer-events:none}
+/* scenery: each layer is one sheet of paper with one shadow; deeper numbers stand higher off the page */
+.layer .pc{filter:none}
+.layer.d0{filter:drop-shadow(0 1px 1px rgba(0,0,0,.14))}
+.layer.d1{filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
+.layer.d2{filter:drop-shadow(1px 3px 3px rgba(0,0,0,.26))}
+.layer.d3{filter:drop-shadow(2px 5px 4px rgba(0,0,0,.32))}
+.grab{cursor:grab !important}
 /* image casts: a photo carries its own shading, so only a soft cast shadow */
 .pc.sprite{filter:drop-shadow(2px 4px 4px rgba(0,0,0,.22)); stroke:none}
 .shadow{filter:none; opacity:.16}
@@ -396,7 +406,632 @@ function useCast(name){CAST=CASTS[name]?name:'paper';const k={...ROLES,...CASTS[
   dev=k.dev;face=k.face;agent=k.agent;metric=k.metric;repo=k.repo;cloud=k.cloud;photo=k.photo;rocket=k.rocket;book=k.book}
 
 
+/* ---------- scenery: full cut-paper scenes ----------
+   A scene is a stack of paper layers, far to near. Far layers are paler and lower in contrast; near layers
+   darker and more detailed. Each layer() group casts one shadow for the whole sheet, so a scene reads as
+   paper standing at different depths, and the browser filters a dozen groups instead of a thousand pieces.
+   Every edge is jittered from its own coordinates, so a scene is the same on every redraw. */
+const mix=(a,b,t)=>{const p=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+/* depth: 0 far ... 3 near. The shadow grows with depth, so near layers stand higher off the page. */
+const layer=(s,depth=1,cls='')=>`<g class="layer d${depth} ${cls}">${s}</g>`;
+/* A ridge line across the page: hills, mountains, banks. Its top edge follows a few sine waves plus fine jitter; it closes to the bottom. */
+function ridge(y,amp,col,o={}){const n=o.n||70,seed=o.seed||1,f1=o.f1||1.3,f2=o.f2||3.7,pts=[];
+  for(let i=0;i<=n;i++){const x=-10+i*(820/n),t=x/800;
+    const yy=y-amp*(.55*Math.sin(t*Math.PI*f1+seed)+.3*Math.sin(t*Math.PI*f2+seed*2.1)+.15*Math.sin(t*Math.PI*9.3+seed*3.7))-h(i,seed,7)*(o.rough??2.2);
+    pts.push([x,o.peaks?yy-Math.max(0,Math.sin(t*Math.PI*(o.peaks)+seed))**6*amp*1.6:yy])}
+  const top=pts.slice(),edge=o.edge===false?'':poly(top.concat(top.slice().reverse().map(([x,y])=>[x,y+(o.edgeW||3.2)])),mix(col,'#ffffff',.38),o.cls||'');
+  pts.push([810,o.bottom??510],[-10,o.bottom??510]);return poly(pts,col,o.cls||'')+edge}   /* edge: the lit cut edge along the top */
+/* Snow on the peaks of a ridge drawn with the same settings: the top band only. */
+function ridgeSnow(y,amp,o={}){const n=o.n||70,seed=o.seed||1,f1=o.f1||1.3,f2=o.f2||3.7,top=[],bot=[];
+  for(let i=0;i<=n;i++){const x=-10+i*(820/n),t=x/800;
+    let yy=y-amp*(.55*Math.sin(t*Math.PI*f1+seed)+.3*Math.sin(t*Math.PI*f2+seed*2.1)+.15*Math.sin(t*Math.PI*9.3+seed*3.7))-h(i,seed,7)*(o.rough??2.2);
+    if(o.peaks)yy-=Math.max(0,Math.sin(t*Math.PI*o.peaks+seed))**6*amp*1.6;
+    top.push([x,yy]);bot.push([x,Math.min(yy+18+Math.abs(h(i,seed,4))*14,(o.line??y-amp*.2))])}
+  let s='';for(let i=0;i<n;i++)if(top[i][1]<(o.line??y-amp*.2)-6)s+=poly([top[i],top[i+1],bot[i+1],bot[i]],o.col||C.white);return s}
+/* A picture layer: a whole sheet from an image set (see `picture-book sprite --layer`), top-left at (x,y), hgt units tall.
+   Layers are wider than the frame, so a scene pans them by depth; the sheet casts one shadow like any other layer. */
+function picLayer(set,name,x,y,hgt,depth=1){const s=(typeof SPRITES!=='undefined'&&SPRITES[set]||{})[name];if(!s)return '';
+  const href=(SPRITE_DATA&&SPRITE_DATA[set+'/'+name])||SPRITE_BASE+set+'/'+name+'.png';
+  return layer(`<image href="${href}" x="${f(x)}" y="${f(y)}" width="${f(hgt*s.w/s.h)}" height="${f(hgt)}" preserveAspectRatio="none"/>`,depth)}
+/* Sky as horizontal cut bands, each a little wavy, top colour to bottom colour. */
+function sky(c1,c2,bands=6,y1=420){let s=box(-10,-10,820,520,c1);for(let i=1;i<bands;i++){const y=i*y1/bands;
+  s+=ridge(y,4,mix(c1,c2,i/(bands-1)),{seed:i*3+1,f1:2.2,f2:5,rough:1.2,n:40})}return s}
+function skyCloud(x,y,s,col=C.white){return poly(Array.from({length:22},(_,i)=>{const a=i/22*6.2832,r=(i%2?1:.86)*(1+.12*Math.sin(i*1.7));return [x+Math.cos(a)*48*s*r*1.6,y+Math.min(0,Math.sin(a))*34*s*r+Math.max(0,Math.sin(a))*10*s]}),col)}
+function sunDisc(x,y,r,col=C.yellow){let s='';for(let i=0;i<14;i++){const a=i/14*6.2832;s+=poly([[x+Math.cos(a-.09)*r*1.15,y+Math.sin(a-.09)*r*1.15],[x+Math.cos(a)*r*1.55,y+Math.sin(a)*r*1.55],[x+Math.cos(a+.09)*r*1.15,y+Math.sin(a+.09)*r*1.15]],mix(col,C.orange,.3))}return s+circ(x,y,r,col)}
+/* Trees */
+function pine(x,y,hh,col=C.green,snow){let s=box(x-hh*.04,y-hh*.18,hh*.08,hh*.2,C.brown);
+  for(let i=0;i<4;i++){const ty=y-hh*.12-i*hh*.22,w=hh*(.42-i*.08);s+=poly([[x-w,ty],[x,ty-hh*.36],[x+w,ty]],mix(col,'#0e2a1b',i*.08));
+    if(snow)s+=poly([[x-w*.55,ty-hh*.16],[x,ty-hh*.36],[x+w*.55,ty-hh*.16],[x+w*.2,ty-hh*.2],[x,ty-hh*.14],[x-w*.2,ty-hh*.2]],C.white)}return s}
+function leafy(x,y,s,col=C.green){return strip(x,y,x,y-60*s,10*s,C.brown)+circ(x-18*s,y-62*s,26*s,mix(col,'#0e2a1b',.15))+circ(x+18*s,y-66*s,28*s,col)+circ(x,y-88*s,30*s,mix(col,C.lime,.25))}
+function forest(y,x0,x1,hh,col,seed=1,snow){let s='';for(let x=x0;x<x1;x+=hh*.42*(.8+Math.abs(h(x,seed,2))*.5))s+=pine(x,y+Math.abs(h(x,seed,3))*8,hh*(.75+Math.abs(h(x,seed,5))*.5),col,snow);return s}
+/* Ground detail */
+function grass(x0,x1,y,col=C.green,seed=1,hh=22){let s='';for(let x=x0;x<x1;x+=6+Math.abs(h(x,seed,1))*7){const b=hh*(.5+Math.abs(h(x,seed,2))),l=h(x,seed,3)*6;
+  s+=poly([[x-2.4,y],[x+l,y-b],[x+2.4,y]],mix(col,'#123d1f',Math.abs(h(x,seed,4))*.35))}return s}
+function reeds(x,y,n=5,col=C.green){let s='';for(let i=0;i<n;i++){const xx=x+i*9,hh=40+Math.abs(h(xx,y,1))*40;s+=strip(xx,y,xx+h(xx,y,2)*8,y-hh,3,col);if(i%2)s+=box(xx+h(xx,y,2)*7-3,y-hh-10,7,22,C.brown)}return s}
+function rock(x,y,s,col=C.grey){return poly([[x-30*s,y],[x-26*s,y-16*s],[x-8*s,y-28*s],[x+16*s,y-24*s],[x+30*s,y-6*s],[x+28*s,y]],col)+poly([[x-8*s,y-28*s],[x+16*s,y-24*s],[x+6*s,y-12*s],[x-14*s,y-14*s]],mix(col,'#ffffff',.25))}
+const birds=(x,y,n=3)=>Array.from({length:n},(_,i)=>`<path d="M${x+i*26-8},${y+h(i,x,1)*8} q8,-7 8,0 q0,-7 8,0" fill="none" stroke="${C.ink}" stroke-width="2.2" stroke-linecap="round"/>`).join('');
+/* Water: a band with a wavy top, ripples cut from paler paper, and optional foam. */
+function water(y,col=C.blue,o={}){let s=ridge(y,o.amp??5,col,{seed:o.seed||4,f1:3,f2:7,rough:1.5});
+  for(let i=0;i<(o.ripples??14);i++){const x=20+Math.abs(h(i,y,1))*760,yy=y+16+Math.abs(h(i,y,2))*(500-y-30),l=30+Math.abs(h(i,y,3))*70;s+=strip(x,yy,x+l,yy-2,3.5,mix(col,C.white,.45))}
+  return s}
+function waveCrest(x,y,s,col=C.white){return poly([[x-40*s,y],[x-20*s,y-14*s],[x,y-20*s],[x+18*s,y-16*s],[x+30*s,y-6*s],[x+16*s,y-8*s],[x,y-4*s],[x+10*s,y]],col)}
+function waterfall(x,top,bottom,w){let s=poly([[x-w/2,top],[x+w/2,top],[x+w/2+8,bottom],[x-w/2-8,bottom]],C.white);
+  for(let i=0;i<7;i++){const xx=x-w/2+8+i*(w-16)/6;s+=strip(xx,top+4,xx+h(i,x,1)*4,bottom-6,4,mix(C.sky,C.white,.3))}
+  for(let i=0;i<9;i++)s+=circ(x-w/2+Math.abs(h(i,x,2))*w,bottom-6+h(i,x,3)*8,10+Math.abs(h(i,x,4))*12,C.white);return s}
+/* Foreground framing: big dark blades and leaves in the corners, nearest the reader. */
+function frameGrass(col='#2f5a2c',seed=1){let s='';
+  for(const [x0,dir] of [[-10,1],[810,-1]])for(let i=0;i<9;i++){const x=x0+dir*(i*14+Math.abs(h(i,seed,1))*10),hh=60+Math.abs(h(i,seed,2))*90,l=dir*(10+Math.abs(h(i,seed,3))*40);
+    s+=poly([[x-5,505],[x+l,505-hh],[x+5,505]],mix(col,'#0b1f10',Math.abs(h(i,seed,4))*.4))}return s}
+function leafCorner(x,y,s,col='#3e6b3a',flip){const k=flip?-1:1;let g='';for(let i=0;i<5;i++){const a=(-.4+i*.32)*k,l=60*s*(1-i*.08);
+  g+=poly([[x,y],[x+Math.cos(a)*l*.5*k+10*k,y+Math.sin(a)*l*.5-14],[x+Math.cos(a)*l*k,y+Math.sin(a)*l],[x+Math.cos(a)*l*.5*k-6*k,y+Math.sin(a)*l*.5+14]],mix(col,'#0b1f10',i*.08))}return g}
+function snowfall(n,seed=1){let s='';for(let i=0;i<n;i++)s+=circ(Math.abs(h(i,seed,1))*800,Math.abs(h(i,seed,2))*500,2.5+Math.abs(h(i,seed,3))*3,C.white);return s}
+
+
+/* ---------- diorama: cut paper as a physical stack ----------
+   A diorama is data: sheets at a depth z (0 = back wall, larger = nearer the viewer), each a path in world units with
+   a paper colour, plus one light placed in the scene and a camera. Everything that makes paper read as real is derived
+   from those, not painted per scene:
+     - value by depth: sheets are mixed toward the haze colour the further back they stand
+     - rim light: a point light in the scene lights every cut edge that faces it (per pixel, via SVG lighting on the
+       sheet's own edge), so the glow wraps round the fringe of each shape the way real light catches a paper edge
+     - thickness and contact: each sheet casts a shadow on the one behind whose offset and softness grow with the gap
+     - tooth: matte paper grain on every sheet, in the sheet's own coordinates
+     - camera: sheets slide by depth (parallax) as the camera moves; the light stays put
+   dio(spec) returns an SVG string sized 800x500. */
+const dioMix=(a,b,t)=>{const p=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+let DIO_N=0;
+function dio(spec){const {sheets,light,haze='#9fb3a6',hazeAmt=.6,cam=0,camRange=60,zMax=10,ambient='#000'}=spec,id='dio'+(++DIO_N);
+  const L=light||{x:400,y:200,color:'#ffe6a8',glow:0};
+  let defs='',body='';
+  sheets.forEach((s,i)=>{const z=s.z,k=z/zMax,dx=cam*camRange*k,fid=`${id}s${i}`;
+    const gap=Math.max(1,(s.gap??1.2)),col=dioMix(s.color,haze,hazeAmt*Math.pow(1-k,1.5)*(s.hazeK??1));   // air: strong at the back, gone by the front
+    const lx=L.x-dx,ly=L.y;                                           // the light, in this sheet's own coordinates
+    const rim=s.rim??1,sh=.35+.25*k;
+    defs+=`<filter id="${fid}" x="-10%" y="-10%" width="120%" height="130%" color-interpolation-filters="sRGB">`
+      // rim light: the edge, as a soft bump, lit by the point light in the scene
+      +`<feGaussianBlur in="SourceAlpha" stdDeviation="1.4" result="b"/>`
+      +`<feSpecularLighting in="b" surfaceScale="5" specularConstant="${f(1.5*rim)}" specularExponent="16" lighting-color="${L.color}" result="s"><fePointLight x="${f(lx)}" y="${f(ly)}" z="${f(L.z??40)}"/></feSpecularLighting>`
+      +`<feComposite in="s" in2="SourceAlpha" operator="in" result="rim"/>`
+      +`<feMerge><feMergeNode in="rim"/></feMerge></filter><filter id="${fid}b" x="-10%" y="-10%" width="120%" height="130%" color-interpolation-filters="sRGB">`
+      +`<feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="${7+i}" result="n"/>`
+      +`<feDiffuseLighting in="n" surfaceScale=".25" diffuseConstant="1.03" lighting-color="#fff" result="t"><feDistantLight azimuth="235" elevation="62"/></feDiffuseLighting>`
+      +`<feComposite in="SourceGraphic" in2="t" operator="arithmetic" k1="1.02" result="paper"/>`
+      // the shadow this sheet throws on the one behind: further gap, softer and longer
+      +`<feGaussianBlur in="SourceAlpha" stdDeviation="${f(1.2+gap*1.6)}"/><feOffset dx="${f(gap*.8)}" dy="${f(1+gap*1.8)}"/>`
+      +`<feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${f(sh)} 0" result="shadow"/>`
+      +`<feMerge><feMergeNode in="shadow"/><feMergeNode in="paper"/></feMerge></filter>`
+      // the light falls off with distance: the rim is masked by a soft disc round the light
+      +`<radialGradient id="${fid}m" gradientUnits="userSpaceOnUse" cx="${f(lx)}" cy="${f(ly)}" r="${f(L.reach??360)}"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
+      +`<mask id="${fid}k" maskUnits="userSpaceOnUse" x="-400" y="-300" width="1600" height="1100"><rect x="-400" y="-300" width="1600" height="1100" fill="url(#${fid}m)"/></mask>`;
+    const rule=s.rule?` fill-rule="${s.rule}"`:'';
+    body+=`<g transform="translate(${f(dx)},0)"><path d="${s.d}" fill="${col}"${rule} filter="url(#${fid}b)"/><g mask="url(#${fid}k)"><path d="${s.d}" fill="${col}"${rule} filter="url(#${fid})"/></g>${s.extra||''}</g>`});
+  const glow=L.glow?`<radialGradient id="${id}g" cx="${f(L.x/800)}" cy="${f(L.y/500)}" r="${f(L.glow)}" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="${L.color}" stop-opacity=".55"/><stop offset="1" stop-color="${L.color}" stop-opacity="0"/></radialGradient>`:'';
+  const box=`<radialGradient id="${id}v" cx=".5" cy=".45" r=".75"><stop offset=".55" stop-color="${ambient}" stop-opacity="0"/><stop offset="1" stop-color="${ambient}" stop-opacity=".45"/></radialGradient>`;
+  return `<defs>${defs}${glow}${box}</defs>`+(spec.back||'')+(L.glow?`<rect width="800" height="500" fill="url(#${id}g)"/>`:'')+body
+    +`<rect width="800" height="500" fill="url(#${id}v)" pointer-events="none"/>`}
+
+/* ---------- shapes for dioramas ---------- */
+/* Catmull-Rom through points, as one smooth closed (or open) bezier path */
+function smoothD(p,closed=true){const n=p.length,g=i=>p[closed?(i+n)%n:clamp(i,0,n-1)];let d=`M${f(p[0][0])},${f(p[0][1])}`;
+  for(let i=0;i<(closed?n:n-1);i++){const a=g(i-1),b=g(i),c=g(i+1),e=g(i+2);
+    d+=`C${f(b[0]+(c[0]-a[0])/6)},${f(b[1]+(c[1]-a[1])/6)} ${f(c[0]-(e[0]-b[0])/6)},${f(c[1]-(e[1]-b[1])/6)} ${f(c[0])},${f(c[1])}`}
+  return d+(closed?'Z':'')}
+
+/* a fir: tiers of boughs, each drooping out to a notched tip; the fringe is finely jagged, the way a cut fir looks */
+function firD(x,base,hh,seed=1,tiers=0){const T=tiers||Math.max(5,Math.round(hh/26)),W=hh*.27,L=[],R=[];
+  for(let side of [-1,1]){const pts=side<0?L:R;
+    for(let y=base-hh;y<=base-hh*.04;y+=2.2){const u=(y-(base-hh))/(hh*.96),tier=u*T,fr=tier-Math.floor(tier),
+        w=W*u*(.5+.5*Math.pow(fr,1.6))*(1+.12*h(Math.floor(tier),seed+side,1))+Math.abs(h(Math.round(y*3),seed+side,2))*hh*.012;
+      pts.push([x+side*w,y+(fr>.86?hh*.012:0)])}}
+  const trunk=[[x+hh*.022,base-hh*.04],[x+hh*.022,base+4],[x-hh*.022,base+4],[x-hh*.022,base-hh*.04]];
+  return 'M'+[[x,base-hh-2]].concat(R,trunk,L.reverse()).map(([a,b])=>f(a)+','+f(b)).join('L')+'Z'}
+/* a band of hill under a row of trees, wider than the frame by the camera's travel */
+function hillD(y,amp,seed,x0=-200,x1=1000){const p=[];for(let x=x0;x<=x1;x+=8)p.push([x,y-amp*(.6*Math.sin(x/190+seed)+.4*Math.sin(x/77+seed*2.3))]);
+  return 'M'+p.map(([a,b])=>f(a)+','+f(b)).join('L')+`L${x1},700L${x0},700Z`}
+/* a row of firs on a hill: one sheet */
+function firRow(y,hMin,hMax,spacing,seed,x0=-220,x1=1020,hill=6){let d=hillD(y,hill,seed,x0,x1);
+  for(let x=x0,i=0;x<x1;x+=spacing*(.7+.6*Math.abs(h(i,seed,1))),i++){const hh=hMin+Math.abs(h(i,seed,2))*(hMax-hMin);d+=firD(x,y+Math.abs(h(i,seed,3))*8,hh,seed*31+i)}
+  return d}
+
+/* something that gives off light (a screen, a phone, a bulb): its shape, crisp, over a soft halo of its own colour */
+let DIO_G=0;
+function dioGlow(d,col,blur=10,halo=.75){const id='dg'+(++DIO_G);
+  return `<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${blur}"/></filter>`
+    +`<path d="${d}" fill="${col}" opacity="${halo}" filter="url(#${id})"/><path d="${d}" fill="${col}"/>`}
+/* shapes built from parts: all wound the same way, so overlapping parts join into one cut silhouette */
+const dCirc=(cx,cy,r)=>`M${f(cx+r)},${f(cy)}A${f(r)},${f(r)} 0 0 0 ${f(cx-r)},${f(cy)}A${f(r)},${f(r)} 0 0 0 ${f(cx+r)},${f(cy)}Z`;
+function dCap(x1,y1,x2,y2,r){const l=Math.hypot(x2-x1,y2-y1)||1,nx=-(y2-y1)/l*r,ny=(x2-x1)/l*r;
+  return `M${f(x1+nx)},${f(y1+ny)}L${f(x2+nx)},${f(y2+ny)}A${f(r)},${f(r)} 0 0 0 ${f(x2-nx)},${f(y2-ny)}L${f(x1-nx)},${f(y1-ny)}A${f(r)},${f(r)} 0 0 0 ${f(x1+nx)},${f(y1+ny)}Z`}
+const dRect=(x,y,w,hh)=>`M${f(x)},${f(y)}L${f(x)},${f(y+hh)}L${f(x+w)},${f(y+hh)}L${f(x+w)},${f(y)}Z`;
+/* a person as one cut-paper silhouette, read by posture. Feet (or seat) at (x,y), scale s, facing right; flip faces left.
+   poses: stand, armsup, sit (at a desk, hands forward), sitbed (sitting up in bed, holding something up), sleep (head on a pillow) */
+function figureD(pose,x,y,s=1,flip=false){const k=flip?-1:1,P=(a,b)=>[x+a*s*k,y+b*s],C=(a,b,r)=>{const [px,py]=P(a,b);return dCirc(px,py,r*s)},
+    K=(a,b,c,d,r)=>{const [p1,q1]=P(a,b),[p2,q2]=P(c,d);return dCap(p1,q1,p2,q2,r*s)};
+  if(pose==='sleep')return C(0,0,13)+K(-6,-10,8,-12,6);
+  if(pose==='sitbed')return C(4,-92,13)+K(0,-76,-2,-30,14)+K(4,-70,20,-74,5)+K(20,-74,26,-90,4.5)+K(-4,-70,10,-58,5)+K(10,-58,22,-80,4.5);
+  if(pose==='sit')return C(14,-128,13)+K(4,-110,-2,-64,14)+K(0,-60,38,-62,9)+K(38,-62,40,-8,7)+K(40,-4,54,-4,4)+K(-6,-60,30,-58,8)+K(30,-58,34,-8,6.5)
+    +K(8,-104,28,-84,5)+K(28,-84,56,-84,4.5);
+  const arms=pose==='armsup'?K(4,-112,12,-150,5)+K(-4,-112,-14,-148,5):K(4,-112,14,-74,5)+K(-4,-112,-8,-76,5);
+  return C(6,-138,13)+K(2,-118,0,-72,14)+arms+K(2,-70,6,-4,7.5)+K(-6,-70,-8,-4,7.5)+K(6,-3,20,-3,4)+K(-8,-3,6,-3,4)}
+
+/* ---------- rendered pages ----------
+   A page rendered in Blender (picture-book render) shows its frames instead of its drawing. Frames: t in 0..1 picks
+   the nearest frame (render enough of them that a step is small). Video: plays on its own, looping.
+   Returns '' when the page has no render yet, so a scene can fall back to drawing: rendered('page',t)||drawing(t). */
+function rendered(page,t=0){const r=typeof RENDERS!=='undefined'&&RENDERS[page];if(!r)return '';
+  const src=file=>(RENDER_DATA&&RENDER_DATA[page+'/'+file])||RENDER_BASE+page+'/'+file;
+  if(r.kind==='video')return `<foreignObject x="0" y="0" width="800" height="500"><video xmlns="http://www.w3.org/1999/xhtml" src="${src(r.video)}" poster="${src(r.poster)}" autoplay="" loop="" muted="" playsinline="" style="width:100%;height:100%;display:block;object-fit:cover"></video></foreignObject>`;
+  const i=Math.round(clamp(t,0,1)*(r.n-1));   // the nearest frame: blending two neighbours shows a double image of everything that moved
+  return `<image href="${src(`f${String(i).padStart(3,'0')}.${r.ext}`)}" width="800" height="500" preserveAspectRatio="xMidYMid slice"/>`}
+
+/* ---------- rendered layers, on their own clocks ----------
+   A page baked with `picture-book render <slug> <page> --layers` has a picture of each sheet (lit at a few hours, or
+   once). renderedLayers puts them together live: each layer moves on a clock of its own, so the clouds can drift and
+   the sea keep its cadence while the day stands still, or the day can turn slowly under them.
+     spec.clocks: { day: {rate, at}, wind: {rate}, ... }   rate: turns a second (0 holds still); at: where it starts, 0..1
+     spec.moves:  { sheetId: { clock, speed, pivot, move: c => ({dx, dy, rot, opacity}) } }   c: the clock, 0..1
+   clocks passed in override the spec's, per clock: renderedLayers('coast', COAST_LAYERS, {day:{at:.22}}) holds sunset.
+   The day clock also chooses the light: each lit layer cross-fades between its pictures at the two nearest hours.
+   Returns '' when the page has no layer bake, so a scene can fall back: renderedLayers(...)||rendered(...)||drawing. */
+let LAYER_N=0;
+function renderedLayers(page,spec,clocks={}){const r=typeof RENDERS!=='undefined'&&RENDERS[page+'-layers'];if(!r)return '';
+  const dir=page+'-layers',src=file=>(RENDER_DATA&&RENDER_DATA[dir+'/'+file])||RENDER_BASE+dir+'/'+file,id='rl'+(++LAYER_N),H=r.hours;
+  const C={};for(const k of new Set([...Object.keys(spec.clocks||{}),...Object.keys(clocks)]))C[k]={rate:0,at:0,...(spec.clocks||{})[k],...clocks[k]};
+  const day=C.day||{rate:0,at:0};
+  // the hour pictures' weights at time t (the two hours either side, around the clock), as opacities stacked in order
+  const ops=t=>{t=((t%1)+1)%1;const n=H.length,w=H.map(()=>0);let i=H.findIndex(hh=>hh>t);
+    if(i<=0){const a=H[n-1],b=H[0]+1,u=((t<H[0]?t+1:t)-a)/(b-a);w[n-1]=1-u;w[0]=u}else{const u=(t-H[i-1])/(H[i]-H[i-1]);w[i-1]=1-u;w[i]=u}
+    let sum=0;return w.map(x=>{sum+=x;return x&&sum?x/sum:0})};
+  const keys=(name,n,fn)=>`@keyframes ${name}{${Array.from({length:n+1},(_,i)=>`${f(i/n*100)}%{${fn(i/n)}}`).join('')}}`;
+  const anim=(name,ck,speed)=>{const rate=(ck.rate||0)*speed;return `animation:${name} ${f(1/rate)}s linear infinite;animation-delay:${f(-(((ck.at||0)*speed)%1)/rate)}s`};
+  const pose=m=>`transform:translate(${f(m.dx||0)}px,${f(m.dy||0)}px) rotate(${f(m.rot||0)}deg);opacity:${f(m.opacity??1)}`;
+  let css='',out='';
+  r.layers.forEach((L,li)=>{const mv=(spec.moves||{})[L.id]||{},ck=C[mv.clock||'day']||{rate:0,at:0},speed=mv.speed||1,[px,py]=mv.pivot||[0,0],[x0,y0,x1,y1]=L.region;
+    let style=`transform-box:view-box;transform-origin:${px}px ${py}px;`;
+    if(mv.move){if(ck.rate){css+=keys(`${id}m${li}`,mv.steps||48,c=>pose(mv.move(c)));style+=anim(`${id}m${li}`,ck,speed)}else style+=pose(mv.move(((ck.at||0)*speed)%1))}
+    const img=(file,st)=>`<image href="${src(file)}" x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" preserveAspectRatio="none"${st?` style="${st}"`:''}/>`;
+    let inner;
+    if(L.files.length===1)inner=img(L.files[0]);
+    else if(day.rate)inner=L.files.map((file,k)=>{css+=keys(`${id}h${li}_${k}`,H.length*8,t=>`opacity:${f(ops(t)[k])}`);return img(file,anim(`${id}h${li}_${k}`,day,1))}).join('');
+    else{const o=ops(day.at||0);inner=L.files.map((file,k)=>o[k]>.002?img(file,`opacity:${f(o[k])}`):'').join('')}
+    out+=`<g style="${style}">${inner}</g>`});
+  return `<style>${css}</style>`+out}
+
+/* ---------- a paper world: a park as live 3D cut paper ----------
+   paperWorld(o) is a page's `world` (see book.js): a park built from its elevation, live in WebGL, under the day sky.
+     o.terrain  {w, h, heights (metres, row by row, north at the top), size: [km east-west, km north-south]}
+     o.levels   contour heights in metres, low to high: each is one paper slab, cut from the land above it
+     o.palette  [[metres, colour], ...] for the slabs' tops; o.exaggerate the vertical scale (default 2.5)
+     o.forest   {from, to (metres), count}: paper conifers scattered between those heights
+     o.landmarks [{name, x, z (km from the centre, east and south), r (camera distance, km)}]: buttons that fly there
+     o.geysers  [{name, x, z, every, lasts, height (km, model scale)}]: an erupting column on its own clock (seconds)
+     o.water    [{x, z, level (metres), colour}]: a lake, flooded out from that point over everything at or below its level
+     o.rivers   {cells, colour}: rivers found from the land itself: wherever the water from at least `cells` grid cells
+                runs together, a blue paper ribbon runs downhill, widening as more joins it
+     o.springs  [{x, z, r (km), rings: [colours, centre first]}]: a hot spring as rings of coloured paper, steaming
+     o.falls    [{x, z, height, width (km)}]: a waterfall: a flowing paper sheet across the river there, with mist
+     o.day      {at, rate}: the hour, as the day sky's t (0 noon, .25 sunset, .5 midnight), and turns a second
+     o.surface  how the land is made of paper: 'slabs' (a sheet per contour level, the default), 'sheet' (one sheet
+                draped over the ground, keeping its detail, rock showing where it is steep) or 'hills' (the ground
+                smoothed into soft rounded forms, coloured in flat bands like cut sheets). ?surface= in the URL wins.
+     o.rock     the colour of steep ground in 'sheet' and 'hills'; o.rivers.inflow [{x, z, cells}] feeds a river that
+                rises outside the map (a window into a park), as if that many cells drained into it there
+   three.js and d3-contour load from jsDelivr at fixed versions. Drag to turn, wheel to zoom, shift-drag to pan. */
+const WORLD_LIBS={three:'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',contour:'https://cdn.jsdelivr.net/npm/d3-contour@4.0.2/+esm'};
+function paperWorld(o){let st=null;
+  return {mount(host){st={host,alive:true,stop:[]};worldStart(st,o).catch(e=>{console.warn('paper world:',e);if(st)host.innerHTML='<p style="padding:2em">The 3D world could not start here.</p>'})},
+    unmount(){if(!st)return;st.alive=false;st.stop.forEach(f=>{try{f()}catch(_){}});st=null}}}
+async function worldStart(st,o){
+  const [THREE,{contours}]=await Promise.all([import(WORLD_LIBS.three),import(WORLD_LIBS.contour)]);if(!st.alive)return;
+  const host=st.host,T=o.terrain,EX=(o.exaggerate??2.5)/1000,L=o.levels,base=L[0]*EX,sx=T.size[0]/T.w,sz=T.size[1]/T.h;
+  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
+  host.appendChild(renderer.domElement);st.stop.push(()=>{renderer.dispose();renderer.domElement.remove()});
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,1,.05,3000);
+  const size=()=>{const w=host.clientWidth,h=host.clientHeight||w*.625;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};
+  size();const ro=new ResizeObserver(size);ro.observe(host);st.stop.push(()=>ro.disconnect());
+  // paper: a faint mottle, shared by every sheet
+  const cv=document.createElement('canvas');cv.width=cv.height=256;const cx=cv.getContext('2d'),id=cx.createImageData(256,256);
+  for(let i=0;i<256*256;i++){const v=235+Math.round(12*Math.sin(i*.013)*Math.cos(i*.0071)+8*(h(i,3,1)));id.data.set([v,v,v,255],i*4)}cx.putImageData(id,0,0);
+  const tooth=new THREE.CanvasTexture(cv);tooth.wrapS=tooth.wrapT=THREE.RepeatWrapping;tooth.repeat.set(6,6);tooth.colorSpace=THREE.SRGBColorSpace;
+  const pal=t=>{const P=o.palette;for(let i=1;i<P.length;i++)if(t<=P[i][0])return mix(P[i-1][1],P[i][1],clamp((t-P[i-1][0])/(P[i][0]-P[i-1][0]),0,1));return P[P.length-1][1]};
+  const core=new THREE.MeshStandardMaterial({color:'#efe7d6',roughness:1});
+  // rivers: where the water goes. Fill the hollows (priority flood) so every cell drains, send each cell to its lowest
+  // neighbour, count how many cells drain through each, and lay a ribbon along every run that collects enough
+  let RIV=null;
+  if(o.rivers){const n=T.w*T.h,E=Float32Array.from(T.heights),done=new Uint8Array(n),q=[];const push=(i,e)=>{q.push([e,i]);let k=q.length-1;while(k>0){const p=(k-1)>>1;if(q[p][0]<=q[k][0])break;[q[p],q[k]]=[q[k],q[p]];k=p}};
+    const pop=()=>{const top=q[0],last=q.pop();if(q.length){q[0]=last;let k=0;for(;;){const a=2*k+1,b=a+1;let m=k;if(a<q.length&&q[a][0]<q[m][0])m=a;if(b<q.length&&q[b][0]<q[m][0])m=b;if(m===k)break;[q[m],q[k]]=[q[k],q[m]];k=m}}return top};
+    for(let x=0;x<T.w;x++)for(const y of [0,T.h-1]){const i=y*T.w+x;if(!done[i]){done[i]=1;push(i,E[i])}}
+    for(let y=1;y<T.h-1;y++)for(const x of [0,T.w-1]){const i=y*T.w+x;done[i]=1;push(i,E[i])}
+    const nb=i=>{const x=i%T.w,y=(i-x)/T.w,o2=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<T.w&&yy<T.h)o2.push(yy*T.w+xx)}return o2};
+    const order=[];while(q.length){const [e,i]=pop();order.push(i);for(const j of nb(i))if(!done[j]){done[j]=1;E[j]=Math.max(E[j],e+.01);push(j,E[j])}}
+    const down=new Int32Array(n).fill(-1);for(const i of order){let best=-1,be=E[i];for(const j of nb(i)){const d=(E[i]-E[j])/Math.hypot((j%T.w)-(i%T.w),Math.floor(j/T.w)-Math.floor(i/T.w));if(E[j]<be&&(best<0||d>(E[i]-E[best])/Math.hypot((best%T.w)-(i%T.w),Math.floor(best/T.w)-Math.floor(i/T.w)))){best=j}}down[i]=best}
+    const acc=new Float32Array(n).fill(1);
+    (o.rivers.inflow||[]).forEach(F=>{const gx=clamp(Math.round((F.x+T.size[0]/2)/sx),0,T.w-1),gy=clamp(Math.round((F.z+T.size[1]/2)/sz),0,T.h-1);acc[gy*T.w+gx]+=F.cells});
+    for(let k=order.length-1;k>=0;k--){const i=order[k];if(down[i]>=0)acc[down[i]]+=acc[i]}
+    // carve: a river cell sits a little below the lowest ground around it, so every slab is notched where its river runs
+    const lakeAt=m=>(o.water||[]).some(W=>m<=W.level+4),HC=Float32Array.from(T.heights);
+    for(let i=0;i<n;i++)if(acc[i]>=o.rivers.cells&&!lakeAt(T.heights[i])){let m=T.heights[i];for(const j of nb(i))m=Math.min(m,T.heights[j]);HC[i]=m-2}
+    RIV={acc,down,HC,lakeAt}}
+
+  let surface=o.surface||'slabs';try{const q=new URLSearchParams(location.search).get('surface');if(['slabs','sheet','hills'].includes(q))surface=q}catch(_){}
+  let HT=RIV?RIV.HC:T.heights;   // the land as cut: carved where the rivers run
+  if(surface==='hills'){const r=Math.max(2,Math.round(T.w/45));for(let pass=0;pass<3;pass++){const A=new Float32Array(HT.length);   // a soft blur, three times
+    for(let y=0;y<T.h;y++)for(let x=0;x<T.w;x++){let sum=0,n2=0;for(let dy=-r;dy<=r;dy+=2)for(let dx=-r;dx<=r;dx+=2){const xx=clamp(x+dx,0,T.w-1),yy=clamp(y+dy,0,T.h-1);sum+=HT[yy*T.w+xx];n2++}A[y*T.w+x]=sum/n2}HT=A}}
+  // the land: one slab per contour level, its outline smoothed once, extruded up to the next level
+  const toXY=([x,y])=>new THREE.Vector2(x*sx-T.size[0]/2,-(y*sz-T.size[1]/2));
+  const smooth=r=>{const q=[];for(let i=0;i<r.length-1;i++){const a=r[i],b=r[i+1];q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}return q};
+  const land=new THREE.Group();scene.add(land);
+  if(surface!=='slabs'){   // one sheet over the ground: a heightfield, coloured by height (in flat bands for 'hills') and by steepness
+    const g=new THREE.PlaneGeometry(T.size[0],T.size[1],T.w-1,T.h-1);g.rotateX(-Math.PI/2);const P=g.attributes.position,col=[],rock=new THREE.Color(o.rock||'#c9a15a'),c=new THREE.Color();
+    for(let i=0;i<P.count;i++){const m=HT[i];P.setY(i,Math.max(0,(m-L[0])*EX))}
+    g.computeVertexNormals();const N=g.attributes.normal;
+    for(let i=0;i<P.count;i++){const m=HT[i],band=surface==='hills'?L[Math.max(0,L.findIndex(l=>l>m)-1)]??L[L.length-1]:m;c.set(pal(band));
+      const steep=1-N.getY(i);if(steep>.12)c.lerp(rock,clamp((steep-.12)*3.5,0,surface==='hills'?.5:1));col.push(c.r,c.g,c.b)}
+    g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,map:tooth,roughness:1}));mesh.castShadow=mesh.receiveShadow=true;land.add(mesh);
+    // the sheet's cut edge all round, down to the board, in the paper's core colour
+    const rim=[];const edge=(i,j)=>{const a=new THREE.Vector3(P.getX(i),P.getY(i),P.getZ(i)),b=new THREE.Vector3(P.getX(j),P.getY(j),P.getZ(j));rim.push(a.x,a.y,a.z,b.x,b.y,b.z,a.x,0,a.z,b.x,b.y,b.z,b.x,0,b.z,a.x,0,a.z)};
+    for(let x=0;x<T.w-1;x++){edge(x,x+1);edge((T.h-1)*T.w+x+1,(T.h-1)*T.w+x)}for(let y=0;y<T.h-1;y++){edge((y+1)*T.w,y*T.w);edge(y*T.w+T.w-1,(y+1)*T.w+T.w-1)}
+    const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(rim,3));rg.computeVertexNormals();land.add(new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:'#efe7d6',roughness:1,side:THREE.DoubleSide})))}
+  else contours().size([T.w,T.h]).thresholds(L)(Array.from(HT)).forEach((c,li)=>{
+    if(!c.coordinates.length)return;const top=(L[li+1]??L[li]+(L[1]-L[0]))*EX-base,bot=L[li]*EX-base;
+    const shapes=c.coordinates.map(poly=>{const s=new THREE.Shape(smooth(poly[0]).map(toXY));poly.slice(1).forEach(hl=>s.holes.push(new THREE.Path(smooth(hl).map(toXY))));return s});
+    const g=new THREE.ExtrudeGeometry(shapes,{depth:Math.max(.001,top-bot),bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);g.translate(0,bot,0);
+    const m=new THREE.Mesh(g,[new THREE.MeshStandardMaterial({color:pal((L[li]+(L[li+1]??L[li]))/2),map:tooth,roughness:1}),core]);
+    m.castShadow=m.receiveShadow=true;land.add(m)});
+  const board=new THREE.Mesh(new THREE.BoxGeometry(T.size[0]*1.04,.4,T.size[1]*1.04),new THREE.MeshStandardMaterial({color:'#5b4a3a',roughness:1}));board.position.y=-.2;board.receiveShadow=true;scene.add(board);
+  const hAt=(x,z)=>{const gx=clamp(Math.round((x+T.size[0]/2)/sx),0,T.w-1),gy=clamp(Math.round((z+T.size[1]/2)/sz),0,T.h-1);return HT[gy*T.w+gx]};
+  const topAt=surface!=='slabs'?m=>Math.max(0,(m-L[0])*EX):m=>{let li=0;while(li+1<L.length&&L[li+1]<=m)li++;return m<L[0]?0:(L[li+1]??L[li]+(L[1]-L[0]))*EX-base};
+  // water: flood out from a point over the ground at or below the lake's level, and cut that as one blue sheet on the land
+  (o.water||[]).forEach(W=>{const m=new Float32Array(T.w*T.h),gx=clamp(Math.round((W.x+T.size[0]/2)/sx),0,T.w-1),gy=clamp(Math.round((W.z+T.size[1]/2)/sz),0,T.h-1),st=[gy*T.w+gx];
+    while(st.length){const i=st.pop();if(m[i]||T.heights[i]>W.level+4)continue;m[i]=1;const x=i%T.w;if(x>0)st.push(i-1);if(x<T.w-1)st.push(i+1);if(i>=T.w)st.push(i-T.w);if(i<T.w*(T.h-1))st.push(i+T.w)}
+    contours().size([T.w,T.h]).thresholds([.5])(Array.from(m)).forEach(c=>{if(!c.coordinates.length)return;
+      const shapes=c.coordinates.map(poly=>{const s=new THREE.Shape(smooth(poly[0]).map(toXY));poly.slice(1).forEach(hl=>s.holes.push(new THREE.Path(smooth(hl).map(toXY))));return s});
+      const g=new THREE.ExtrudeGeometry(shapes,{depth:.05,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);g.translate(0,topAt(W.level),0);
+      const lake=new THREE.Mesh(g,[new THREE.MeshStandardMaterial({color:W.colour||'#4f8dbd',map:tooth,roughness:.55}),core]);lake.receiveShadow=true;scene.add(lake)})});
+  // rivers: a blue paper ribbon along every run that collects enough water, lying in its carved channel
+  if(RIV){const {acc,down,HC,lakeAt}=RIV,n=T.w*T.h,pos=[],R=o.rivers,cell=i=>new THREE.Vector3((i%T.w+.5)*sx-T.size[0]/2,0,(Math.floor(i/T.w)+.5)*sz-T.size[1]/2);
+    for(let i=0;i<n;i++){const j=down[i];if(j<0||acc[i]<R.cells||lakeAt(T.heights[i]))continue;
+      const a=cell(i),b=cell(j),w=Math.min(.9,.12+.018*Math.sqrt(acc[i]/R.cells)*4)*Math.min(sx,sz)*1.6,d=new THREE.Vector3().subVectors(b,a),side=new THREE.Vector3(-d.z,0,d.x).normalize().multiplyScalar(w/2);
+      const ya=topAt(HC[i])+.03,yb=topAt(HC[j])+.03;a.y=ya;b.y=yb;
+      const p1=a.clone().add(side),p2=a.clone().sub(side),p3=b.clone().add(side),p4=b.clone().sub(side);pos.push(...p1.toArray(),...p2.toArray(),...p3.toArray(),...p2.toArray(),...p4.toArray(),...p3.toArray())}
+    const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));rg.computeVertexNormals();
+    const rivers=new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:R.colour||'#5b95c4',roughness:.5,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));rivers.receiveShadow=true;scene.add(rivers)}
+  // hot springs: rings of coloured paper, the deepest colour in the middle, each ring a little proud of the one outside it
+  (o.springs||[]).forEach(P=>{const y0=topAt(hAt(P.x,P.z));P.rings.slice().reverse().forEach((c,k,all)=>{const r=P.r*(all.length-k)/all.length;
+    const d=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.02,40),new THREE.MeshStandardMaterial({color:c,map:tooth,roughness:.7}));d.position.set(P.x,y0+.012*(k+1),P.z);d.receiveShadow=true;scene.add(d)})});
+  // forest: paper conifers between two heights
+  if(o.forest){const F=o.forest,ts=F.scale??Math.max(...T.size)/108,tree=new THREE.ConeGeometry(.16*ts,.62*ts,6);tree.translate(0,.31*ts,0);
+    const trees=new THREE.InstancedMesh(tree,new THREE.MeshStandardMaterial({color:'#3f6446',roughness:1,flatShading:true}),F.count||2500),mt=new THREE.Matrix4();let n=0;
+    for(let i=0;i<F.count*6&&n<F.count;i++){const x=(Math.abs(h(i,7,1))-.5)*T.size[0],z=(Math.abs(h(i,7,2))-.5)*T.size[1],m=hAt(x,z);
+      if(m<F.from||m>F.to||(o.water||[]).some(W=>m<=W.level+4)||Math.abs(h(Math.round(x*3),Math.round(z*3),5))<.25)continue;const k=.7+Math.abs(h(i,7,3))*.7;
+      mt.compose(new THREE.Vector3(x,topAt(m),z),new THREE.Quaternion(),new THREE.Vector3(k,k,k));trees.setMatrixAt(n++,mt)}
+    trees.count=n;trees.castShadow=true;scene.add(trees)}
+  // the sky: a dome coloured like the day sky's scroll (the horizon's colour now, the hour to come above), stars at night
+  const sky={h:new THREE.Color(),m:new THREE.Color(),z:new THREE.Color()};
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
+    uniforms:{ch:{value:sky.h},cm:{value:sky.m},cz:{value:sky.z}},vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    // cut bands, like the day sky's scroll: the colour steps up in strips with a slightly wavy edge
+    fragmentShader:'uniform vec3 ch,cm,cz;varying vec3 p;void main(){vec3 n=normalize(p);float e=clamp(n.y,0.,1.);float a=atan(n.z,n.x);float b=floor(e*14.)/14.;vec3 c=b<.25?mix(ch,cm,b/.25):mix(cm,cz,(b-.25)/.75);gl_FragColor=vec4(c,1.);}'}));
+  scene.add(dome);
+  const sg=new THREE.BufferGeometry(),sp=[];for(let i=0;i<900;i++){const a=Math.abs(h(i,9,1))*6.283,e=.08+Math.abs(h(i,9,2))*.9,r=880;sp.push(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(a)*Math.cos(e)*r)}
+  sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));const stars=new THREE.Points(sg,new THREE.PointsMaterial({color:'#fff6dc',size:1.6,sizeAttenuation:false,transparent:true}));scene.add(stars);
+  const sunDisc=new THREE.Mesh(new THREE.CircleGeometry(30,24),new THREE.MeshBasicMaterial({color:'#ffd866'})),moonDisc=new THREE.Mesh(new THREE.CircleGeometry(24,24),new THREE.MeshBasicMaterial({color:'#f2eedc',transparent:true}));
+  scene.add(sunDisc,moonDisc);
+  const sun=new THREE.DirectionalLight('#fff4e4',2.4),moon=new THREE.DirectionalLight('#9db4ff',0),fill=new THREE.HemisphereLight('#bcd4e6','#5b4a3a',.6);
+  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);const S2=Math.max(...T.size)*.62;Object.assign(sun.shadow.camera,{left:-S2,right:S2,top:S2,bottom:-S2,near:1,far:600});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;
+  scene.add(sun,moon,fill);
+  // geysers: a paper column that rises, holds and falls on its own clock, with steam discs drifting off it
+  const geysers=(o.geysers||[]).map(G=>{const y0=topAt(hAt(G.x,G.z)),col=new THREE.Mesh(new THREE.CylinderGeometry(.05,.16,1,10,1,true),new THREE.MeshStandardMaterial({color:'#f4f6f4',roughness:1,side:THREE.DoubleSide}));
+    col.geometry.translate(0,.5,0);col.position.set(G.x,y0,G.z);col.castShadow=true;scene.add(col);
+    const puffs=Array.from({length:10},(_,i)=>{const p=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshStandardMaterial({color:'#f6f6f2',roughness:1,transparent:true,opacity:.85}));scene.add(p);return p});
+    return {G,y0,col,puffs}});
+  // springs steam: a few soft discs drifting up off each pool
+  const steams=(o.springs||[]).map(P=>({P,y0:topAt(hAt(P.x,P.z)),puffs:Array.from({length:6},()=>{const p=new THREE.Mesh(new THREE.SphereGeometry(P.r*.5,10,8),new THREE.MeshStandardMaterial({color:'#f3f3ef',roughness:1,transparent:true,opacity:.5}));scene.add(p);return p})}));
+  // waterfalls: a white paper sheet across the river, its water running down (a scrolling stripe texture), with mist
+  const fv=document.createElement('canvas');fv.width=32;fv.height=128;const fc=fv.getContext('2d');for(let y=0;y<128;y+=4){fc.fillStyle=y%8?'#e8f1f4':'#ffffff';fc.fillRect(0,y,32,4)}for(let i=0;i<40;i++){fc.fillStyle='#c9dde6';fc.fillRect(h(i,4,1)*16+16,h(i,4,2)*64+64,2,10)}
+  const flow=new THREE.CanvasTexture(fv);flow.wrapS=flow.wrapT=THREE.RepeatWrapping;flow.repeat.set(3,2);
+  // a waterfall is a pop-up, at model scale like the geysers: two walls of canyon card (F.rock, the Yellowstone's yellow by
+  // default) leaning in to make a gorge, the water sheet at its head, a plunge pool and mist at its foot
+  const falls=(o.falls||[]).map(F=>{
+    if(F.walls===false){   // in real terrain deep enough to hold it: just the water, hanging from the brink across the river's flow
+      const gx=clamp(Math.round((F.x+T.size[0]/2)/sx),0,T.w-1),gy=clamp(Math.round((F.z+T.size[1]/2)/sz),0,T.h-1),i=gy*T.w+gx,j=RIV&&RIV.down[i]>=0?RIV.down[i]:i;
+      const ang=Math.atan2(((j%T.w)-gx)*sx,(Math.floor(j/T.w)-gy)*sz),y0=topAt(hAt(F.x,F.z));
+      const sheet=new THREE.Mesh(new THREE.PlaneGeometry(F.width,F.height),new THREE.MeshStandardMaterial({map:flow,roughness:.6,side:THREE.DoubleSide}));
+      sheet.position.set(F.x+Math.sin(ang)*F.width*.3,y0-F.height/2,F.z+Math.cos(ang)*F.width*.3);sheet.rotation.y=ang;scene.add(sheet);
+      const mist=Array.from({length:6},()=>{const p=new THREE.Mesh(new THREE.SphereGeometry(F.width*.22,10,8),new THREE.MeshStandardMaterial({color:'#f6f8f8',roughness:1,transparent:true,opacity:.5}));scene.add(p);return p});
+      return {F,foot:new THREE.Vector3(sheet.position.x,y0-F.height,sheet.position.z),H:F.height,mist}}
+    const y0=topAt(hAt(F.x,F.z)),g=new THREE.Group(),H=F.height,Wd=F.width,rock=F.rock||['#d8b65e','#c4973f'];
+    const card=(w,hgt,col)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,hgt,.06),new THREE.MeshStandardMaterial({color:col,map:tooth,roughness:1}));m.castShadow=m.receiveShadow=true;return m};
+    const back=card(Wd*1.6,H,rock[1]);back.position.set(0,H/2,-Wd*.9);g.add(back);
+    [-1,1].forEach(k=>{const wall=card(Wd*2.2,H*1.05,rock[k<0?0:1]);wall.position.set(k*Wd*.75,H*.52,0);wall.rotation.y=k*1.25;g.add(wall)});
+    const sheet=new THREE.Mesh(new THREE.PlaneGeometry(Wd*.42,H*.96),new THREE.MeshStandardMaterial({map:flow,roughness:.6}));sheet.position.set(0,H*.5,-Wd*.86);g.add(sheet);
+    const pool=new THREE.Mesh(new THREE.CylinderGeometry(Wd*.45,Wd*.45,.03,24),new THREE.MeshStandardMaterial({color:'#5b95c4',roughness:.5}));pool.position.set(0,.02,-Wd*.55);g.add(pool);
+    g.position.set(F.x,y0,F.z);g.rotation.y=F.facing||0;scene.add(g);
+    const mist=Array.from({length:6},()=>{const p=new THREE.Mesh(new THREE.SphereGeometry(Wd*.22,10,8),new THREE.MeshStandardMaterial({color:'#f6f8f8',roughness:1,transparent:true,opacity:.5}));scene.add(p);return p});
+    const foot=new THREE.Vector3(0,0,-Wd*.6).applyAxisAngle(new THREE.Vector3(0,1,0),F.facing||0).add(new THREE.Vector3(F.x,y0,F.z));
+    return {F,foot,H,mist}});
+  // a geyser stands on a low white mound of sinter
+  (o.geysers||[]).forEach(G=>{const y0=topAt(hAt(G.x,G.z)),m=new THREE.Mesh(new THREE.CylinderGeometry(.25,.55,.08,24),new THREE.MeshStandardMaterial({color:'#ece6d6',map:tooth,roughness:1}));m.position.set(G.x,y0+.04,G.z);m.receiveShadow=m.castShadow=true;scene.add(m)});
+  // camera: orbit about a target; fly to a landmark
+  const cam={r:Math.max(...T.size)*1.7,th:.35,ph:.95,tg:new THREE.Vector3(0,(L[L.length-1]-L[0])*EX*.25,0)},fly={t:1};
+  const place=()=>{camera.position.set(cam.tg.x+cam.r*Math.sin(cam.ph)*Math.sin(cam.th),cam.tg.y+cam.r*Math.cos(cam.ph),cam.tg.z+cam.r*Math.sin(cam.ph)*Math.cos(cam.th));camera.lookAt(cam.tg)};
+  let drag=null;const el=renderer.domElement;
+  el.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button===2};el.setPointerCapture(e.pointerId)});
+  el.addEventListener('pointerup',()=>drag=null);el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;fly.t=1;
+    if(drag.pan){const k=cam.r*.0016,c=Math.cos(cam.th),s=Math.sin(cam.th);cam.tg.x-=(dx*c+dy*s)*k;cam.tg.z-=(-dx*s+dy*c)*k}
+    else{cam.th-=dx*.006;cam.ph=clamp(cam.ph-dy*.005,.12,1.45)}});
+  el.addEventListener('wheel',e=>{e.preventDefault();fly.t=1;cam.r=clamp(cam.r*Math.exp(e.deltaY*.0012),1.2,Math.max(...T.size)*2.2)},{passive:false});
+  // ?place=<landmark name> opens the world there (a link to a place)
+  try{const q=new URLSearchParams(location.search).get('place'),lm=q&&(o.landmarks||[]).find(l=>l.name.toLowerCase()===q.toLowerCase());
+    if(lm)Object.assign(cam,{r:lm.r||8,ph:lm.ph||1.05,tg:new THREE.Vector3(lm.x,topAt(hAt(lm.x,lm.z)),lm.z)})}catch(_){}
+  const goTo=lm=>Object.assign(fly,{t:0,from:{x:cam.tg.x,y:cam.tg.y,z:cam.tg.z,r:cam.r,ph:cam.ph},to:{x:lm.x,y:topAt(hAt(lm.x,lm.z)),z:lm.z,r:lm.r||8,ph:lm.ph||1.05}});
+  // the controls along the bottom: landmarks, and the hour
+  const ui=document.createElement('div');ui.style.cssText='position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:13px system-ui,sans-serif';
+  const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:4px 9px;border:0;border-radius:3px;background:#f6f1e6e6;color:#2c2620;cursor:pointer';b.onclick=fn;ui.appendChild(b);return b};
+  btn('Whole park',()=>goTo({x:0,z:0,r:Math.max(...T.size)*1.7,ph:.95}));
+  if(o.surfaces)['slabs','sheet','hills'].forEach(m=>{const b=btn(m[0].toUpperCase()+m.slice(1),()=>{try{const u=new URL(location.href);u.searchParams.set('surface',m);location.href=u.href}catch(_){}});
+    if(m===surface){b.style.background='#2c2620';b.style.color='#f6f1e6'}});(o.landmarks||[]).forEach(lm=>btn(lm.name,()=>goTo(lm)));
+  const day={at:o.day?.at??.15,rate:o.day?.rate??1/300},hour=document.createElement('input');hour.type='range';hour.min=0;hour.max=1;hour.step=.001;hour.value=day.at;hour.style.cssText='flex:1;min-width:120px';hour.setAttribute('aria-label','Time of day');
+  hour.oninput=()=>{day.at=+hour.value};ui.appendChild(hour);const play=btn('Pause',()=>{day.paused=!day.paused;play.textContent=day.paused?'Play':'Pause'});host.appendChild(ui);
+  // every frame: the hour, the light, the geysers, the camera
+  let last=performance.now(),raf=0;const R=700,ease=u=>u<.5?2*u*u:1-2*(1-u)*(1-u);
+  const frame=now=>{if(!st.alive)return;const dt=Math.min(.1,(now-last)/1000);last=now;if(!day.paused){day.at=(day.at+dt*day.rate)%1;hour.value=day.at}
+    const t=day.at,a=t*2*Math.PI,up=Math.cos(a),dayK=clamp(up*4+.5,0,1),night=clamp((-up-.19)*4,0,1),low=1-clamp(up*2.2,0,1);
+    const dir=new THREE.Vector3(Math.sin(a)*.9,Math.cos(a),-.42).normalize();
+    sun.position.copy(dir).multiplyScalar(300);sun.intensity=2.6*dayK;sun.color.set(mix('#fff4e4','#ffb070',low));moon.position.copy(dir).multiplyScalar(-300);moon.intensity=.35*night;
+    sky.h.set(keyAt(DAY_SKY,t));sky.m.set(keyAt(DAY_SKY,(t+.03)%1));sky.z.set(keyAt(DAY_SKY,(t+.07)%1));
+    fill.color.set(keyAt(DAY_SKY,(t+.05)%1));fill.intensity=.25+.55*dayK;stars.material.opacity=night;
+    sunDisc.position.copy(dir).multiplyScalar(R);sunDisc.lookAt(0,0,0);moonDisc.position.copy(dir).multiplyScalar(-R);moonDisc.lookAt(0,0,0);moonDisc.material.opacity=.3+.7*night;
+    const secs=now/1000;
+    geysers.forEach(({G,y0,col,puffs})=>{const c=(secs%G.every)/G.lasts,on=c<1?Math.sin(Math.PI*Math.min(1,c*1.6))**.6*(c<.75?1:(1-c)/.25):0;
+      col.scale.set(1,Math.max(.001,on*G.height),1);col.visible=on>.01;
+      puffs.forEach((p,i)=>{const u=((secs*.35+i/puffs.length)%1);p.position.set(G.x+Math.sin(i*2.3+secs*.2)*.25*u,y0+u*(G.height*1.3+.4)*(on>.01?1:.35),G.z+Math.cos(i*1.7)*.25*u);
+        const s=.4+u*1.8*(on>.01?1:.5);p.scale.set(s,s,s);p.material.opacity=(1-u)*(on>.01?.85:.35)})})
+    steams.forEach(({P,y0,puffs})=>puffs.forEach((p,i)=>{const u=((secs*.12+i/puffs.length)%1);p.position.set(P.x+Math.sin(i*2.1+secs*.1)*P.r*.6*u,y0+.1+u*P.r*3,P.z+Math.cos(i*1.3)*P.r*.6*u);const s=.6+u*1.6;p.scale.set(s,s,s);p.material.opacity=(1-u)*.45}));
+    flow.offset.y=(secs*.9)%1;
+    falls.forEach(({F,foot,H,mist})=>mist.forEach((p,i)=>{const u=((secs*.25+i/mist.length)%1);p.position.set(foot.x+Math.sin(i*2.7)*F.width*.3,foot.y+u*H*.7,foot.z+Math.cos(i*1.9)*F.width*.3);const s=.7+u*1.4;p.scale.set(s,s,s);p.material.opacity=(1-u)*.5}));
+    if(fly.t<1){fly.t=Math.min(1,fly.t+dt/1.8);const u=ease(fly.t),A=fly.from,B=fly.to;cam.tg.set(A.x+(B.x-A.x)*u,A.y+(B.y-A.y)*u,A.z+(B.z-A.z)*u);cam.r=Math.exp(Math.log(A.r)+(Math.log(B.r)-Math.log(A.r))*u);cam.ph=A.ph+(B.ph-A.ph)*u}
+    place();dome.position.copy(camera.position);stars.position.copy(camera.position);   // the sky travels with the eye, so its bands stay level
+    sunDisc.position.add(camera.position);moonDisc.position.add(camera.position);
+    renderer.render(scene,camera);raf=requestAnimationFrame(frame)};
+  raf=requestAnimationFrame(frame);st.stop.push(()=>cancelAnimationFrame(raf))}
+/* a stand-in park for trying the world before real elevation arrives: a caldera plateau with ridges, a lake and a canyon */
+function sampleTerrain(n=180){const H=new Float32Array(n*n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=x/n-.5,v=y/n-.5,r=Math.hypot(u*1.2,v);
+    let e=2350+380*Math.exp(-((r-.33)**2)/.006)+260*Math.sin(u*9+1.3)*Math.cos(v*7.5)*Math.max(0,r-.2)+120*Math.sin(u*31)*Math.sin(v*27)
+      -180*Math.exp(-(((u-.12)**2+(v-.1)**2))/.004)-260*Math.exp(-((u-.18)**2)/.0004)*Math.max(0,-v+.05)*3-700*Math.max(0,r-.42);
+    H[y*n+x]=e}
+  return {w:n,h:n,heights:H,size:[110,110]}}
+/* a park's heights from engine/cli/terrain.js: w x h metres (16-bit, base64), north at the top, size in km */
+function terrainFrom(w,h,size,b64){let H=null;   // decoded when the world first asks, so loading a book costs nothing
+  return {w,h,size,get heights(){if(!H){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const v=new Int16Array(u.buffer);H=new Float32Array(w*h);for(let i=0;i<w*h;i++)H[i]=v[i]}return H}}}
+
+
+/* ---------- the sky: a day as a paper theatre, for any scene ----------
+   daySky(o) builds the back of a stage and how it moves through one day (t in 0..1: noon, sunset, night, dawn, noon):
+     - the scroll: a long backlit strip of cut bands, one day long, cranked steadily down behind the horizon. Whatever band
+       stands at the horizon is the hour, and the window shows a little of the hour to come above it, so at dusk the top
+       darkens while the gold lingers low, at dawn the top blues while the horizon is still pink, and the stars cut into
+       the night set behind the scene. The edges repeat every day, so a loop is seamless.
+     - a fixed strip of vellum along the horizon, which is always a little paler than the sky above it.
+     - the wheel: the sun and the moon at opposite ends of one paper wheel turning on a pivot at the horizon. Whatever
+       stands in front of the horizon (sea, hills) hides the lower half, so only the half above is ever seen.
+     - clouds: two tiled sheets drifting sideways, the nearer faster, passing in front of the sun and moon.
+     - light: a key light that follows the sun across the front of the stage, warm when low, and a cool moonlight.
+   A scene puts its own sheets in front (its horizon sheet must cover y >= horizon) and merges its frame with the sky's:
+     const sky=daySky({horizon:300});  sheets: ()=>[...sky.sheets(), ...mine],  frame: t=>mergeFrames(sky.frame(t), mine(t))
+   For live layers, sky.layers holds the sky's clocks, moves, regions and once-baked sheets; a scene adds its own.
+   sky.sun(t), sky.moon(t) ({x,y,up}: up is 1 at noon, 0 on the horizon), sky.day(t), sky.night(t) and sky.low(t) let the
+   scene hang its own effects on the hour (a reflection on water, a lit window). Depths: the sky uses z 0..1. */
+/* torn: sheets a render tears by hand (see engine/docs/RENDER.md); sunGlow: how much the paper sun lights itself */
+const DAY_SKY=[[0,'#a6d4ee'],[.15,'#b4daec'],[.19,'#cfe2e6'],[.205,'#f3d6a6'],[.22,'#ffd09a'],[.245,'#f6a272'],[.265,'#ea8a6c'],[.28,'#d8707a'],[.3,'#b05c7e'],[.32,'#76578a'],[.345,'#3a3766'],[.38,'#1c2646'],[.5,'#111933'],
+  [.62,'#1c2646'],[.655,'#3a3766'],[.68,'#7a5a86'],[.7,'#c07a8c'],[.72,'#f0a080'],[.745,'#ffc89a'],[.77,'#f7d4ae'],[.8,'#d6e6ea'],[.85,'#b4daec'],[1,'#a6d4ee']];   // the colour at the horizon by hour; the sun touches the water at .22
+const keyAt=(K,t)=>{for(let i=1;i<K.length;i++)if(t<=K[i][0]){const [t0,a]=K[i-1],[t1,b]=K[i];return mix(a,b,(t-t0)/(t1-t0))}return K[K.length-1][1]};
+const sparkle=(x,y,r)=>`M${f(x)},${f(y-r)}Q${f(x+r*.18)},${f(y-r*.18)} ${f(x+r)},${f(y)}Q${f(x+r*.18)},${f(y+r*.18)} ${f(x)},${f(y+r)}Q${f(x-r*.18)},${f(y+r*.18)} ${f(x-r)},${f(y)}Q${f(x-r*.18)},${f(y-r*.18)} ${f(x)},${f(y-r)}Z`;
+/* one band of the scroll: a gently wavy cut top edge at y, closed far below (each band laps over the next) */
+function skyBandD(y,seed,x0=-400,x1=1200){const p=[[x0,y+800]];for(let i=0;i<=14;i++){const x=x0+(x1-x0)*i/14;p.push([x,y-5*(.6*Math.sin(x/170+seed)+.4*Math.sin(x/61+seed*2.3))])}p.push([x1,y+800]);return smoothD(p)}
+/* a cut cloud: round puffs, biggest in the middle, sitting on a flat rounded base whose bottom is at y. The base is
+   returned apart so it can be cut from a shade darker paper: the underside, as a painted cloud has it. */
+function cloudParts(x,y,w,seed){const n=3+Math.round(Math.abs(h(seed,5,1))*2),hb=w*.14;let puffs='';
+  for(let i=0;i<n;i++){const u=(i+.5)/n,r=w*.15*(.75+.6*Math.sin(u*Math.PI))*(.9+.2*Math.abs(h(i,seed,2)));
+    puffs+=dCirc(x-w*.34+u*w*.68+h(i,seed,3)*w*.03,y-hb-r*.35,r)}
+  return {puffs,base:dCap(x-w/2+hb,y-hb*.8,x+w/2-hb,y-hb*.8,hb*.8)}}
+const cloudPuffD=(x,y,w,seed)=>{const c=cloudParts(x,y,w,seed);return c.base+c.puffs};
+/* a soft glow, like a watercolour bloom: one disc (or, with sy, an ellipse) whose opacity fades smoothly from op at
+   the centre to nothing at the rim. A render fades it in the material (data-soft); drawn flat it is a pale disc. */
+const bloom=(cx,cy,r,col,op,sy=1)=>`<path d="M${f(cx-r)},${f(cy)}A${f(r)},${f(r*sy)} 0 1 0 ${f(cx+r)},${f(cy)}A${f(r)},${f(r*sy)} 0 1 0 ${f(cx-r)},${f(cy)}Z" fill="${col}" opacity="${f(op*.4)}" data-soft="${op}"/>`;
+function daySky(o={}){const H=o.horizon??300,piv=o.pivot||[400,H],R=o.R??212,L=o.scroll??5000,B=o.bands??150,keys=o.keys||DAY_SKY,P=1800,
+    clouds=o.clouds??[{id:'cloudsFar',z:.85,n:6,y:[150,215],w:[70,140],passes:1,col:'#f1efe8'},{id:'cloudsNear',z:.95,n:4,y:[60,150],w:[150,260],passes:2,col:'#f8f6f0'}];
+  const sun=t=>{const a=t*2*Math.PI;return {x:piv[0]+R*Math.sin(a),y:piv[1]-R*Math.cos(a),up:Math.cos(a)}},
+    moon=t=>{const s=sun(t);return {x:2*piv[0]-s.x,y:2*piv[1]-s.y,up:-s.up}},
+    edge=40/R,                                                         // the sun's radius, as a fraction of the wheel's
+    day=t=>clamp(sun(t).up*4+.5,0,1),night=t=>clamp((-sun(t).up-edge)*4,0,1),low=t=>1-clamp(sun(t).up*2.2,0,1);
+  function sheets(){const [px,py]=piv;
+    let scroll='';for(let k=Math.ceil(1.1*B);k>=-6;k--){const u=k/B,kk=((k%B)+B)%B;
+      scroll+=`<path d="${skyBandD(H-u*L,kk*1.7+1)}" fill="${keyAt(keys,(((u-.5/B)%1)+1)%1)}"/>`}
+    // stars: pinpricks in the night part of the scroll, on a sheet of their own that scrolls with it. Most are faint
+    // and tiny, some brighter, a rare few bright enough to show small rays, as the eye sees a real night sky.
+    const sd={dim:'',mid:'',bright:''};
+    for(let i=0;i<(o.stars??560);i++){const u=.34+Math.abs(h(i,11,2))*.32,x=-120+Math.abs(h(i,11,1))*1040,y=H-u*L,v=Math.abs(h(i,13,4)),q=Math.abs(h(i,11,3));
+      if(v>.94)sd.bright+=sparkle(x,y,2+q*1.2)+dCirc(x,y,1)
+      else if(v>.62)sd.mid+=dCirc(x,y,1.05+q*.6)
+      else sd.dim+=dCirc(x,y,.55+q*.45)}
+    const stars=`<path d="${sd.dim}" fill="#bfc9e2"/><path d="${sd.mid}" fill="#e6ebf7"/><path d="${sd.bright}" fill="#fff6dc"/>`;
+    const rays=Array.from({length:12},(_,i)=>{const a=i/12*2*Math.PI,b=a+.13,c=a-.13;return `M${f(px+Math.sin(c)*40)},${f(py-R-Math.cos(c)*40)}L${f(px+Math.sin(a)*58)},${f(py-R-Math.cos(a)*58)}L${f(px+Math.sin(b)*40)},${f(py-R-Math.cos(b)*40)}Z`}).join('');
+    const wheel=`<path d="${rays}" fill="#ffc34a"/><path d="${dCirc(px,py-R,40)}" fill="#ffd866"/>`
+      +bloom(px,py+R,125,'#c9d3ef',.5)   // the moon's glow: only ever seen at night, when the moon is up
+      +`<path d="${dCirc(px,py+R,46)}" fill="#f2eedc"/><path d="${dCirc(px-14,py+R-12,9)+dCirc(px+15,py+R+13,6)+dCirc(px+6,py+R-19,4.5)+dCirc(px-5,py+R+21,5)}" fill="#ddd8c2"/>`;
+    // clouds: one tile of width P, repeated far enough for the drift; the drift is whole tiles a day, so the loop is seamless
+    const cloudSheets=clouds.map((c,ci)=>{let d='',sd='';for(let i=0;i<c.n;i++){const x=(i+.5)/c.n*P+h(i,ci+3,1)*P/c.n*.3,y=c.y[0]+Math.abs(h(i,ci+3,2))*(c.y[1]-c.y[0]),w=c.w[0]+Math.abs(h(i,ci+3,3))*(c.w[1]-c.w[0]);
+        for(let tile=-1;tile<=c.passes+1;tile++){const cp=cloudParts(x+tile*P,y,w,i*7+ci);d+=cp.puffs;sd+=cp.base}}
+      return {id:c.id,z:c.z,svg:`<path d="${d}" fill="${c.col}"/><path d="${sd}" fill="${c.shade||c.col}"/>`,torn:.8}});
+    return [{id:'sky',z:0,svg:scroll,glow:o.glow??.5,backdrop:true,torn:.5,rim:false},{id:'stars',z:.05,svg:stars,backdrop:true},{id:'haze',z:.3,svg:`<path d="${skyBandD(H-68,3)}" fill="#ffffff" opacity=".2"/>`,backdrop:true},
+      {id:'wheel',z:.7,svg:wheel,pivot:piv,backdrop:true},...cloudSheets]}
+  function frame(t){const s=sun(t),m=moon(t),dy=day(t),ny=night(t),lo=low(t),mv={sky:{dy:t*L},stars:{dy:t*L},haze:{opacity:.15+.85*dy},wheel:{rot:t*360}};
+    for(const c of clouds)mv[c.id]={dx:-t*c.passes*P};
+    return {sheets:mv,
+      lights:[{x:s.x,y:Math.min(s.y,H-40)-140,z:34,energy:1.25*dy,color:mix('#fff4e4','#ffb070',lo),size:14},
+              {x:m.x,y:Math.min(m.y,H-40)-140,z:34,energy:.22*ny,color:'#9db4ff',size:18}],
+      world:{color:mix('#b9cfe0','#18203a',ny),strength:.3-.22*ny},
+      paint:{'#c9d3ef':{glow:.8},'#bfc9e2':{glow:.7},'#e6ebf7':{glow:1.4},'#fff6dc':{glow:2.6},'#ffd866':{glow:o.sunGlow??.45},'#ffc34a':{glow:(o.sunGlow??.45)*.7},'#f2eedc':{glow:.08+.9*ny},'#ddd8c2':{glow:.05+.5*ny}}}}
+  /* for a layer bake (render --layers): how each sky sheet moves on its own clock, what of it can come into view,
+     and which are baked once: the scroll by its own backlight, the wheel in daylight; the rest are lit by the hour */
+  const layers={clocks:{day:{rate:0,at:.2},wind:{rate:1/90}},
+    moves:{sky:{clock:'day',move:t=>({dy:t*L}),steps:4},haze:{clock:'day',move:t=>({opacity:.15+.85*day(t)})},stars:{clock:'day',move:t=>({dy:t*L}),steps:4},wheel:{clock:'day',pivot:piv,move:t=>({rot:t*360}),steps:8},
+      ...Object.fromEntries(clouds.map(c=>[c.id,{clock:'wind',speed:c.passes,move:k=>({dx:-k*P}),steps:4}]))},
+    regions:{sky:[-60,-L-60,860,560],stars:[-60,-L-60,860,560],wheel:[piv[0]-R-130,piv[1]-R-130,piv[0]+R+130,piv[1]+R+130],...Object.fromEntries(clouds.map(c=>[c.id,[-60,-60,P+860,H]]))},
+    once:{sky:'glow',stars:'glow',wheel:.1},shadowless:['haze','stars']};   // the haze is vellum: it lets light through, so it throws no shadow
+  return {sheets,frame,layers,sun,moon,day,night,low,colorAt:t=>keyAt(keys,((t%1)+1)%1),horizon:H}}
+/* several frames into one: sheet moves and paint are combined, lights add up, the last room light wins */
+function mergeFrames(...fs){const o={sheets:{},lights:[],paint:{}};
+  for(const F of fs){Object.assign(o.sheets,F.sheets);Object.assign(o.paint,F.paint);o.lights.push(...(F.lights||[]));if(F.world)o.world=F.world;if(F.camera)o.camera=F.camera}return o}
+/* A scene with a blender spec, played flat for before it has been rendered (and for the editor): every sheet's moves as
+   CSS keyframes sampled from frame(t). A sheet fades with frame.sheets[id].opacity. veil(t) is the opacity of a night
+   veil laid over everything in front of the backdrop sheets (light the render does with lamps). */
+let LIVE_N=0;
+function liveScene(sheets,frame,o={}){const dur=o.dur??16,N=o.n??96,F=Array.from({length:N+1},(_,i)=>frame(i/N)),pc=i=>f(i/N*100)+'%',id='lv'+(++LIVE_N);
+  let css='',out='',veiled=false;
+  for(const sh of sheets){const moves=F.map(fr=>fr.sheets[sh.id]||{}),[px,py]=sh.pivot||[0,0];
+    if(o.veil&&!veiled&&!sh.backdrop){veiled=true;css+=`@keyframes ${id}veil{${F.map((fr,i)=>`${pc(i)}{opacity:${f(o.veil(i/N))}}`).join('')}}`;
+      out+=`<rect x="-10" y="-10" width="820" height="520" fill="#0b1230" style="animation:${id}veil ${dur}s linear infinite"/>`}
+    let svg=sh.svg.replace(/ opacity="([.0-9]+)"/g,' fill-opacity="$1"');
+    if(moves.some(m=>m.dx||m.dy||m.rot||m.opacity!==undefined)){const k=`${id}${sh.id}`;
+      css+=`@keyframes ${k}{${moves.map((m,i)=>`${pc(i)}{transform:translate(${f(m.dx||0)}px,${f(m.dy||0)}px) rotate(${f(m.rot||0)}deg);opacity:${f(m.opacity??1)}}`).join('')}}`;
+      out+=`<g style="transform-box:view-box;transform-origin:${px}px ${py}px;animation:${k} ${dur}s linear infinite">${svg}</g>`}
+    else out+=svg}
+  return `<style>${css}</style>`+out}
+/* A whole outdoor scene on the day sky, from its foreground sheets (layers-from writes these for a mockup):
+     const SEATTLE=skyScene({horizon:312, sheets:SEATTLE_SHEETS});   page: draw(S){return SEATTLE.draw('seattle')}, blender:SEATTLE.blender
+   A plain band of far hills along the horizon hides the lower half of the sky's wheel between whatever stands in front
+   (hills:false to leave it out, or a colour). o.frame(t, sky), o.moves, o.clocks, o.regions, o.once add a scene's own. */
+function skyScene(o){const SKY=daySky({horizon:o.horizon??300,...(o.sky||{})}),H=SKY.horizon;
+  const hills=o.hills===false?[]:[{id:'hills',z:1.05,svg:`<path d="${skyBandD(H-6,4)}" fill="${o.hills||'#8aa0b4'}"/>`,torn:.4}];
+  const sheets=()=>[...SKY.sheets(),...hills,...(typeof o.sheets==='function'?o.sheets():o.sheets)];
+  const frame=t=>mergeFrames(SKY.frame(t),o.frame?o.frame(t,SKY):{});
+  const L=SKY.layers,layers={hours:o.hours||[0,.17,.22,.27,.5,.74],scale:1.25,clocks:{...L.clocks,...o.clocks},moves:{...L.moves,...o.moves},
+    regions:{...L.regions,...o.regions},once:{...L.once,...o.once},shadowless:[...L.shadowless,...(o.shadowless||[])]};
+  const live=()=>liveScene(sheets(),frame,{veil:t=>.62*SKY.night(t)+.18*(1-SKY.day(t))});
+  return {sky:SKY,sheets,frame,layers,live,draw:(page,clocks)=>renderedLayers(page,layers,clocks)||live(),
+    blender:{size:[1200,750],lens:200,focus:o.focus??2.5,samples:48,paper:'watercolour',sheets,frame,layers}}}
+
+
+/* ---------- worlds: scenes wider than the page, played by a camera ----------
+   A page's scene fits its 800x500 frame and moves on clocks. A world is the same scene (sheets at depths, baked with
+   `render --layers`) with some layers repeating sideways forever, so a camera can travel through it:
+     - a tiled layer repeats every `period` stage units. Its sheet is drawn periodic (whole-number waves, things placed
+       modulo the period) across period + blend units; the bake is that strip. Torn edges and paper washes are not
+       periodic, so the player cross-fades the strip's last `blend` units into its first and the seam never shows.
+     - a wrapped layer (the sky's clouds) is already a whole number of tiles; the player only wraps its offset.
+     - parallax: how far a layer slides per unit the camera moves. A depth z (cm from the back wall) gives
+       (eye - front) / (eye - z): the nearest layer moves with the camera, the far ones less, the sky not at all.
+   rollingHills(o) builds one: bands of hills on the day sky. playWorld(canvas, page, scene) plays it in a browser. */
+
+const worldParallax=(z,front,eye)=>clamp((eye-front)/(eye-z),0,1);
+
+/* a band's top edge: a few whole waves per period, so the edge at x and x + period is the same */
+function waveY(x,P,base,amp,waves,seed){let y=0,tot=0;
+  waves.forEach((k,i)=>{const w=1/(1+i*.7);tot+=w;y+=w*Math.sin(2*Math.PI*k*x/P+seed*(1.7+i*2.1))});return base-amp*y/tot}
+
+/* rolling hills on the day sky.
+   o.period: stage units before the land repeats; o.blend: how much of the strip is cross-faded at the seam;
+   o.bands: far to near, { z, y (mean top), amp, waves: [whole waves per period], col, trees: {n, r, col, trunk} };
+   o.eye: the camera's depth for parallax (cm, nearer than every band); o.horizon, o.sky: for daySky. */
+function rollingHills(o={}){
+  const P=o.period??2400,B=o.blend??400,H=o.horizon??250,eye=o.eye??4.2,X0=-200,X1=P+B+200;
+  const bands=o.bands||[
+    // far to near: paler and bluer with distance (the air between), taller and rounder as they come close
+    {z:1.2,y:H+18,amp:22,waves:[3,5],col:'#c6d6d2',torn:.4},
+    {z:1.7,y:H+58,amp:34,waves:[2,5],col:'#adc7a8',torn:.5,trees:{n:10,r:9,col:'#8eae8a'}},
+    {z:2.2,y:H+112,amp:46,waves:[3,4],col:'#90b684',torn:.55},
+    {z:2.7,y:H+178,amp:56,waves:[2,5,7],col:'#73a262',torn:.6,trees:{n:7,r:17,col:'#4c7a47',trunk:'#5c4a36'}},
+    {z:3.2,y:H+262,amp:62,waves:[3,4,6],col:'#55883f',torn:.65,trees:{n:3,r:30,col:'#386433',trunk:'#4e3d2c'}}];
+  const SKY=daySky({horizon:H,...(o.sky||{})}),front=Math.max(...bands.map(b=>b.z));
+  const ids=bands.map((b,i)=>b.id||'hills'+i);
+  function bandSheet(b,i){const seed=i*3.1+1,top=x=>waveY(x,P,b.y,b.amp,b.waves,seed);
+    const pts=[[X0,720]];for(let x=X0;x<=X1;x+=20)pts.push([x,top(x)]);pts.push([X1,720],[(X0+X1)/2,740]);
+    let svg=`<path d="${smoothD(pts)}" fill="${b.col}"/>`;
+    if(b.trees){const T=b.trees,r=T.r;let crowns='',trunks='';
+      for(let j=0;j<T.n;j++){const x0=(j+.5+.35*h(j,i,1))/T.n*P,s=.75+.35*Math.abs(h(j,i,2));   // placed modulo the period
+        for(let m=-1;m<=1;m++){const x=x0+m*P;if(x<X0+r*2||x>X1-r*2)continue;
+          const g=top(x)+r*.4;   // planted a little below the ridge, so the trunk's foot is hidden
+          if(T.trunk)trunks+=dRect(x-r*.12*s,g-r*1.1*s,r*.24*s,r*1.2*s);
+          crowns+=dCirc(x,g-r*1.6*s,r*s)+dCirc(x-r*.55*s,g-r*1.2*s,r*.7*s)+dCirc(x+r*.6*s,g-r*1.25*s,r*.65*s)}}
+      if(trunks)svg+=`<path d="${trunks}" fill="${T.trunk}"/>`;
+      svg+=`<path d="${crowns}" fill="${T.col}"/>`}
+    let hi=1e9;for(let x=0;x<=P;x+=10)hi=Math.min(hi,top(x));
+    return {sheet:{id:ids[i],z:b.z,svg,torn:b.torn??.5},region:[0,Math.floor(hi-(b.trees?b.trees.r*3:0)-40),P+B,560]}}
+  const built=bands.map(bandSheet);
+  const sheets=()=>[...SKY.sheets(),...built.map(x=>x.sheet)];
+  // the sky's lights stand at points on the stage, which light a strip three frames wide unevenly; a sun lights it all
+  // alike, from where the sky's light stands, so the hills tile
+  const frame=t=>{const F=SKY.frame(t);F.lights=F.lights.map(L=>({...L,type:'sun',energy:L.energy*(o.sunK??2.2)}));return F};
+  const L=SKY.layers;
+  const layers={hours:o.hours||[0,.17,.22,.27,.5,.74],scale:1.25,clocks:{...L.clocks},moves:{...L.moves},once:{...L.once},shadowless:[...L.shadowless],
+    regions:{...L.regions,...Object.fromEntries(built.map(x=>[x.sheet.id,x.region]))}};
+  const world={tiles:Object.fromEntries(bands.map((b,i)=>[ids[i],{period:P,blend:B,parallax:worldParallax(b.z,front,eye)}])),
+    wrap:Object.fromEntries((o.sky?.clouds??['cloudsFar','cloudsNear']).map((c,i)=>[c.id||c,{period:1800,parallax:.04+.04*i}]))};
+  const live=()=>liveScene(sheets(),frame,{veil:t=>.62*SKY.night(t)+.18*(1-SKY.day(t))});
+  return {sky:SKY,sheets,frame,layers,world,live,draw:(page,clocks)=>renderedLayers(page,layers,clocks)||live(),
+    blender:{size:[1200,750],lens:200,focus:o.focus??2.5,samples:48,paper:'watercolour',sheets,frame,layers}}}
+
+/* ---------- the player ----------
+   playWorld(canvas, page, scene, opts) draws a world's layer bake (RENDERS[page + '-layers']) every frame. The day
+   clock picks the light (each layer cross-fades between its two nearest hours), the other clocks drive the sky's own
+   moves, and the camera slides the tiled and wrapped layers by their parallax. Returns a handle with the live state:
+     { cam: {x, v}, clocks: {day: {at, rate}, ...}, stop() }   cam.x in stage units, cam.v in stage units a second */
+function playWorld(canvas,page,scene,opts={}){
+  const r=RENDERS[page+'-layers'];if(!r)throw new Error(`${page} has no layer bake: picture-book render <book> ${page} --layers`);
+  const spec=scene.layers,W=scene.world||{tiles:{},wrap:{}},dir=page+'-layers',S=r.scale,H=r.hours;
+  const src=file=>(RENDER_DATA&&RENDER_DATA[dir+'/'+file])||RENDER_BASE+dir+'/'+file;
+  const clocks={};for(const k of new Set([...Object.keys(spec.clocks||{}),...Object.keys(opts.clocks||{})]))clocks[k]={rate:0,at:0,...(spec.clocks||{})[k],...(opts.clocks||{})[k]};
+  if(!clocks.day)clocks.day={rate:0,at:.2};
+  const state={cam:{x:0,v:opts.speed??60},clocks,ready:false};
+  const load=file=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('missing '+file));im.src=src(file)});
+  // a seamless tile from a strip of period + blend units: the first `blend` units become a cross-fade from the strip's
+  // end (which continues the tile's end) to its start
+  function tile(im,t){const Pw=Math.round(t.period*S),Bw=Math.round(t.blend*S),hh=im.height,c=document.createElement('canvas');c.width=Pw;c.height=hh;
+    const x=c.getContext('2d');x.drawImage(im,0,0);
+    const part=(sx,fromA,toA)=>{const p=document.createElement('canvas');p.width=Bw;p.height=hh;const q=p.getContext('2d');q.drawImage(im,-sx,0);
+      const g=q.createLinearGradient(0,0,Bw,0);g.addColorStop(0,`rgba(0,0,0,${fromA})`);g.addColorStop(1,`rgba(0,0,0,${toA})`);
+      q.globalCompositeOperation='destination-in';q.fillStyle=g;q.fillRect(0,0,Bw,hh);return p};
+    const a=part(0,0,1),b=part(Pw,1,0);x.clearRect(0,0,Bw,hh);x.globalCompositeOperation='lighter';x.drawImage(a,0,0);x.drawImage(b,0,0);return c}
+  const layers=r.layers.map(L=>({...L,mv:(spec.moves||{})[L.id]||null,tile:W.tiles[L.id]||null,wrap:W.wrap[L.id]||null,pics:[]}));
+  const ready=Promise.all(layers.map(async L=>{const ims=await Promise.all(L.files.map(load));L.pics=L.tile?ims.map(im=>tile(im,L.tile)):ims}))
+    .then(()=>{state.ready=true});
+  // the hour pictures' opacities, stacked in order (as renderedLayers does): each the share of the weight so far
+  const ops=t=>{t=((t%1)+1)%1;const n=H.length,w=H.map(()=>0);let i=H.findIndex(hh=>hh>t);
+    if(i<=0){const a=H[n-1],b=H[0]+1,u=((t<H[0]?t+1:t)-a)/(b-a);w[n-1]=1-u;w[0]=u}else{const u=(t-H[i-1])/(H[i]-H[i-1]);w[i-1]=1-u;w[i]=u}
+    let sum=0;return w.map(x=>{sum+=x;return x&&sum?x/sum:0})};
+  const mod=(a,n)=>((a%n)+n)%n,ctx=canvas.getContext('2d');let last=0,raf=0,time=0;
+  function draw(now){const dt=last?Math.min(.1,(now-last)/1000):0;last=now;time+=dt;
+    for(const c of Object.values(clocks))c.at=mod(c.at+(c.rate||0)*dt,1);
+    state.cam.x+=state.cam.v*dt;
+    const k=canvas.width/800;ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,800,500);
+    if(state.ready){const o=ops(clocks.day.at);
+      for(const L of layers){const [x0,y0,x1,y1]=L.region,ck=clocks[L.mv?.clock||'day']||clocks.day,sp=L.mv?.speed||1;
+        const m=L.mv?L.mv.move(mod(ck.at*sp,1)):{},alphas=L.pics.length===1?[1]:o;
+        ctx.save();ctx.globalAlpha=m.opacity??1;
+        const pics=()=>L.pics.forEach((p,i)=>{if(alphas[i]<.002)return;const g=ctx.globalAlpha;ctx.globalAlpha=g*alphas[i];
+          if(L.tile){const P=L.tile.period,off=mod(state.cam.x*L.tile.parallax-(m.dx||0),P);
+            for(let x=x0-off;x<800+60;x+=P)if(x+P>-60)ctx.drawImage(p,x,y0+(m.dy||0),P,y1-y0)}
+          else ctx.drawImage(p,x0,y0,x1-x0,y1-y0);
+          ctx.globalAlpha=g});
+        if(L.wrap){const shift=-mod(-((m.dx||0)-state.cam.x*L.wrap.parallax),L.wrap.period);ctx.translate(shift,m.dy||0);pics()}
+        else if(L.tile)pics();
+        else{const [px,py]=L.mv?.pivot||[0,0];ctx.translate(px+(m.dx||0),py+(m.dy||0));ctx.rotate((m.rot||0)*Math.PI/180);ctx.translate(-px,-py);pics()}
+        ctx.restore()}}
+    raf=requestAnimationFrame(draw)}
+  raf=requestAnimationFrame(draw);
+  state.loaded=ready;state.stop=()=>cancelAnimationFrame(raf);return state}
+
+
 const SPRITES={"amigurumi":{"dev-0-happy":{"w":355,"h":560},"dev-1-happy":{"w":270,"h":560},"dev-2-happy":{"w":399,"h":560},"dev-3-happy":{"w":343,"h":560},"dev-4-happy":{"w":419,"h":560},"dev-6-happy":{"w":280,"h":560}}},SPRITE_BASE="../sprites/",SPRITE_DATA={};
+
+const RENDERS={},RENDER_BASE="renders/",RENDER_DATA={};
 
 /* ---------- the amigurumi cast: photographs of crocheted dolls ----------
    An image cast. The pictures live in engine/runtime/casts/amigurumi/, made from green-screen photos with
@@ -412,6 +1047,174 @@ CASTS.amigurumi={
   agent(x,y,s,col,o={}){return sprite('amigurumi',amiNames('agent',o.m,o.up).filter(n=>n.startsWith('agent')),x,y,125*s,{cls:o.cls})||ROLES.agent(x,y,s,col,o)},
   repo(x,y,s,o={}){return sprite('amigurumi',[`repo-${o.folder?'folder':o.page?'page':'happy'}`,'repo-happy'],x,y,110*s,{cls:o.cls})||ROLES.repo(x,y,s,o)},
   metric(x,y,r,col,cls=''){return sprite('amigurumi',['metric-happy'],x,y+r,r*2.2,{cls})||ROLES.metric(x,y,r,col,cls)},
+};
+
+
+/* ---------- the cutout cast: Pat's 2020 hand-cut Dev, with the engine's faces ----------
+   After github.com/patdmc/if-you-give-a-dev-a-metric, metric-1 and metric-2. Flat paper, few pieces: a tapered head,
+   hair with a torn fringe, a sweater with a torn hem, one plain strip per arm, trousers cut as one inverted V.
+   A hand is one mitten of skin paper tucked under the cuff; a foot is one shoe shape, always
+   pointing outward. The control is a puppet's, the look is not: joints never show.
+
+   A mood sets a face and a posture. The rest can be placed by hand, in stage coordinates:
+     hand, hand2   [X,Y] the right and left hand     foot, foot2   [X,Y] the right and left sole
+     lean, tilt    degrees, body and head                      pose          a posture without its face
+     face          {px,py: gaze -1..1, lid: 0..1 shut, smile: -1..1, open: 0..1, wide: .5..1.5}
+     wear          {skin,top,jeans,shoe,hair,cut}: any of them, over the Dev's own. cut is a CUT_CUTS name
+     grab          true makes the parts draggable: data-drag is hand, hand2, foot, foot2, body, head, eyes or mouth
+     only:'near'   just the near arm, to lay over something held. Guard with CAST==='cutout'.
+   A limb is straight until its end comes close, then it bends. up and up2 keep the hand where the paper cast has it. */
+const CUT_CUTS=['long','bob','wavy','curls','pony','bun','short','none'];
+/* one row per DEVS entry: */
+const CUT_DEVS=[
+  {skin:'#efba2a',top:'#7a1c1a',jeans:'#1780ab',hair:'#4f3c14',cut:'long',shoe:C.ink},
+  {skin:'#8a5634',top:'#2e9a93',jeans:'#48505f',hair:'#231d1b',cut:'curls',shoe:C.ink},
+  {skin:'#f2d3ad',top:'#7c52a5',jeans:'#5b6b3a',hair:'#a4472a',cut:'bob',shoe:C.ink},
+  {skin:'#c98d55',top:'#ee8130',jeans:'#34487a',hair:'#2a2320',cut:'pony',shoe:C.ink},
+  {skin:'#e8b98a',top:'#3f7d4a',jeans:'#8a6a45',hair:'#6b3f22',cut:'bun',shoe:C.ink},
+  {skin:'#6b4329',top:'#e0a92e',jeans:'#2f5d8c',hair:'#1d1a19',cut:'short',shoe:C.ink},
+  {skin:'#f0c9a0',top:'#cf5a72',jeans:'#4d4670',hair:'#b98a35',cut:'wavy',shoe:C.ink},
+];
+const CUT_POSES={
+  happy:{lean:1,tilt:2,r:[34,-54],l:[-34,-54],feet:[17,-17]},
+  flat:{lean:4,tilt:7,r:[25,-48],l:[-21,-47],feet:[12,-12]},
+  worry:{lean:-4,tilt:-5,r:[24,-124],l:[-24,-124],feet:[12,-12]},
+  wow:{lean:-5,tilt:-4,r:[47,-118],l:[-47,-114],feet:[21,-21]},
+  sleep:{lean:6,tilt:16,r:[25,-47],l:[-17,-46],feet:[12,-12]},
+};
+const CUT_FACES={
+  happy:{px:0,py:0,lid:0,smile:1,open:0,wide:1},
+  flat:{px:0,py:0,lid:0,smile:0,open:0,wide:.85},
+  worry:{px:0,py:0,lid:0,smile:-.85,open:0,wide:1},
+  wow:{px:0,py:0,lid:0,smile:0,open:.5,wide:.6},
+  sleep:{px:0,py:0,lid:1,smile:0,open:0,wide:.5},
+};
+/* a torn edge from a to b, not including b */
+const cutTear=(a,b,n,amp,seed)=>Array.from({length:n},(_,i)=>{const t=i/n;return [a[0]+(b[0]-a[0])*t+h(seed,i,1)*amp*.4,a[1]+(b[1]-a[1])*t+(i?h(seed,i,2)*amp:0)]});
+/* a line from a felt pen: a smooth centre line through pts that swells and thins, wavers a little, and lifts off at the end */
+function cutPen(pts,w,seed=1){const n=28,at=t=>{const q=t*(pts.length-1),i=Math.min(pts.length-2,Math.floor(q)),u=q-i,P=k=>pts[clamp(k,0,pts.length-1)],a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);
+    return [0,1].map(k=>.5*(2*b[k]+(c[k]-a[k])*u+(2*a[k]-5*b[k]+4*c[k]-d[k])*u*u+(3*b[k]-a[k]-3*c[k]+d[k])*u*u*u))};
+  const up=[],dn=[];for(let i=0;i<=n;i++){const t=i/n,p=at(t),a=at(Math.max(0,t-.03)),b=at(Math.min(1,t+.03)),dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,
+    k=w/2*(t<.06?.45+t*7:t<.12?.87+(t-.06)*3:t>.7?1.05-Math.pow((t-.7)/.3,1.6)*.85:1.05+.1*Math.sin(t*8+seed)),o=w*.14*Math.sin(t*9+seed*2)+w*.07*Math.sin(t*21+seed);up.push([p[0]+nx*(k+o),p[1]+ny*(k+o)]);dn.unshift([p[0]-nx*(k-o),p[1]-ny*(k-o)])}
+  const q=up.concat(dn),m=q.length,mid=(a,b)=>f2((a[0]+b[0])/2)+','+f2((a[1]+b[1])/2);let d='M'+mid(q[m-1],q[0]);q.forEach((p,i)=>d+=`Q${f2(p[0])},${f2(p[1])} ${mid(p,q[(i+1)%m])}`);
+  return `<path d="${d}Z" fill="${C.ink}"/>`}
+const f2=n=>(+n).toFixed(2);
+/* a strip of paper from a toward b, bending at the middle when b is nearer than `straight`; the bend goes to the `side` */
+function cutLimb(a,b,w0,w1,straight,max,side,fill,tip){const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,r=clamp(d,8,max),end=[a[0]+ux*r,a[1]+uy*r];
+  if(r>=straight)return (tip?tip(a,end):'')+strip(a[0],a[1],end[0],end[1],(w0+w1)/2,fill);
+  const L=(straight+(straight-r)*.35)/2,e=Math.sqrt(Math.max(0,L*L-r*r/4)),m=[(a[0]+end[0])/2,(a[1]+end[1])/2],
+    score=p=>p[0]*side+p[1]*.4,j1=[m[0]-uy*e,m[1]+ux*e],j2=[m[0]+uy*e,m[1]-ux*e],j=score(j1)>=score(j2)?j1:j2,wm=(w0+w1)/2;
+  return (tip?tip(j,end):'')+strip(a[0],a[1],j[0],j[1],wm,fill)+circ(j[0],j[1],wm/2,fill)+strip(j[0],j[1],end[0],end[1],wm,fill)}
+/* a mitten on the end of a sleeve that runs from a to b; the thumb goes to the body's side, or up when the arm is level */
+function cutHand(a,b,side,skin){const d=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/d,(b[1]-a[1])/d],k=-side*u[1]+.6*u[0]>=0?1:-1,n=[u[1]*k,-u[0]*k],
+  at=([x,y])=>[b[0]+u[0]*y+n[0]*x,b[1]+u[1]*y+n[1]*x];
+  return poly([[-4,-4],[-4.8,3],[-4.2,8],[-2,11.4],[1.8,11.2],[4.2,8.6],[4.6,4.6],[6.8,4.4],[7.6,2.6],[6.6,.8],[4.4,-1.2],[4,-4]].map(at),skin)}
+/* a shoe under the hem at b, pointing away from the body; it tips with the shin from a, but only part of the way */
+function cutFoot(a,b,side,shoe){const t=clamp(-Math.atan2(b[0]-a[0],b[1]-a[1])*.5,-.45,.45),c=Math.cos(t),s=Math.sin(t);
+  return poly([[-7.5,-5],[6,-5],[11.5,-1.5],[13,2],[12.4,4.5],[-7.8,4.5]].map(([x,y])=>[b[0]+x*side*c-y*s,b[1]+x*side*s+y*c]),shoe)}
+/* pieces that read as one sheet: one shadow, one outline */
+const cutSheet=inner=>`<g class="solid${stc()} layer d1">${inner}</g>`;
+/* the engine's face, with parts that move */
+function cutFace(x,y,r,F,skin,G){const ey=y-r*.12;let e='';
+  for(const s of[-1,1]){const ex=x+s*r*.4;
+    if(F.lid>.85)e+=cutPen([[ex-r*.21,ey-r*.02],[ex-r*.02,ey+r*.06],[ex+r*.21,ey-r*.03]],r*.06,s+4);
+    else{e+=circ(ex,ey,r*.27,C.white)+circ(ex+F.px*r*.11,ey+F.py*r*.11,r*.12,C.ink);
+      if(F.lid>.08){const R=r*.3,c=-R+2*R*F.lid,a=Math.asin(clamp(c/R,-1,1)),cap=[];for(let i=0;i<=8;i++){const t=Math.PI-a+(Math.PI+2*a)*i/8;cap.push([ex+Math.cos(t)*R,ey+Math.sin(t)*R])}e+=poly(cap,skin)}}}
+  const w=r*.35*F.wide,my=y+r*(.45-F.smile*.1),c=F.smile*r*.35;
+  let m;
+  if(F.open>.06){const ry=r*.06+F.open*r*.28,rx=Math.max(w,r*.1),cx=x,cy=y+r*.5,ring=[];for(let i=0;i<=9;i++){const a=-1.9+i/9*6.6;ring.push([cx+Math.cos(a)*rx*(1+i*.006),cy+Math.sin(a)*ry])}
+    m=`<ellipse cx="${f2(cx)}" cy="${f2(cy)}" rx="${f2(rx*.97)}" ry="${f2(ry*.97)}" fill="${C.ink}" opacity=".92"/>`+cutPen(ring,r*.055,6)}
+  else m=cutPen([[x-w,my+c*.02],[x-w*.66,my+c*.28],[x-w*.3,my+c*.45],[x+w*.06,my+c*.5],[x+w*.42,my+c*.41],[x+w*.74,my+c*.22],[x+w*1.02,my-c*.06-r*.012]],r*.062,2);
+  const pad=`<rect x="${f(x-r*.6)}" y="${f(y+r*.22)}" width="${f(r*1.2)}" height="${f(r*.55)}" fill="#000" opacity="0"/>`;
+  return G('eyes','Move the eyes',e)+G('mouth','Move the mouth',(G.on?pad:'')+m)}
+function cutHair(cut,c,part){const P=pts=>poly(pts,c);if(cut==='none')return '';
+  if(part==='back'){
+    if(cut==='long')return P([[-19,-128],[-12,-140],[1,-145],[13,-141],[20,-129],[23,-97],[10,-94],[-13,-93],[-25,-96]]);
+    if(cut==='bob')return P([[-21,-126],[-12,-142],[0,-145],[13,-142],[22,-126],[24,-106],[-24,-105]]);
+    if(cut==='wavy')return P([[-20,-128],[-10,-143],[8,-144],[20,-130],[26,-114],[21,-104],[26,-92],[16,-85],[-16,-85],[-26,-92],[-21,-103],[-26,-114]]);
+    if(cut==='curls')return cutSheet([[-18,-118,9],[-19,-131,10],[-9,-142,10],[6,-143,11],[18,-133,10],[20,-119,9]].map(([x,y,r])=>circ(x,y,r,c)).join(''));
+    if(cut==='pony')return P([[10,-138],[28,-146],[38,-128],[33,-102],[26,-96],[28,-116],[18,-126]]);
+    if(cut==='bun')return circ(2,-149,10,c);
+    return ''}
+  if(cut==='short')return P([[-19,-117],[-20,-132],[-17,-145],[-9,-141],[-4,-149],[3,-142],[12,-147],[14,-140],[20,-131],[19,-117],[15,-126],...cutTear([14,-126],[-15,-126],7,1.6,5),[-15,-126]]);
+  const y=cut==='bob'?-123:-126;
+  return P([[-18.5,-114],[-20,-129],[-12,-140],[1,-145],[13,-141],[20,-129],[18.5,-114],[16,y],...cutTear([14,y],[-15,y],8,1.8,cut.length*3),[-16,y]])}
+const CUT_HEAD=[[-16,-128],[-9,-138],[9,-138],[16,-129],[17,-116],[12,-103],[5,-97],[-4,-97],[-12,-103],[-17,-115]];
+/* the head alone, its middle at (x,y), about r across its half width: the Dev in bed, or a hair sample */
+const cutHead=(x,y,r,K,F,look=0)=>`<g transform="translate(${f(x)},${f(y)}) scale(${f2(r/17.5)}) translate(0,118)">`+cutHair(K.cut,K.hair,'back')+poly(CUT_HEAD,K.skin)+(F?cutFace(look*2,-114,17.5,{...F,px:look},K.skin,(k,l,inner)=>inner):'')+cutHair(K.cut,K.hair,'front')+'</g>';
+CASTS.cutout={
+  face(x,y,r,col,m='happy',lk=0){const k=DEVS.findIndex(d=>d[0]===col);return k<0?ROLES.face(x,y,r,col,m,lk):cutHead(x,y,r,CUT_DEVS[k],CUT_FACES[m]||CUT_FACES.happy,lk)},
+  dev(x,y,s,c,o={}){const k=DEVS.indexOf(c),lk=o.look||0,fd=lk<0?-1:1,{skin,top,jeans,hair,cut,shoe}={...(k>=0?CUT_DEVS[k]:{skin:c[0],top:c[1],jeans:'#48505f',hair:'#3a2a22',cut:'short',shoe:C.ink}),...(o.wear||{})};
+    const mood=CUT_FACES[o.m]?o.m:'happy',pose=CUT_POSES[o.pose]||CUT_POSES[mood],raised=o.up||o.up2||o.hand||o.hand2;
+    const rest=raised&&!o.pose&&(mood==='worry'||mood==='wow')?CUT_POSES.happy:pose;   // one arm busy: the other relaxes
+    const F={...CUT_FACES[mood],px:lk,...(o.face||{})},lean=(o.lean!==undefined?o.lean:pose.lean*fd),tilt=(o.tilt!==undefined?o.tilt:pose.tilt*fd);
+    const G=(key,label,inner)=>o.grab?`<g class="grab" data-drag="${key}" data-tap="${key}" tabindex="0" role="button" aria-label="${label}">${inner}</g>`:inner;G.on=o.grab;
+    const own=p=>[(p[0]-x)/s,(p[1]-y)/s],A=lean*Math.PI/180,R=([px,py])=>[px*Math.cos(A)-(py+52)*Math.sin(A),-52+px*Math.sin(A)+(py+52)*Math.cos(A)];
+    const hr=o.hand?own(o.hand):o.up?[40,-114]:rest.r,hl=o.hand2?own(o.hand2):o.up2?[-40,-114]:rest.l;
+    const back=(a,t)=>{const d=Math.hypot(t[0]-a[0],t[1]-a[1])||1,m=Math.max(0,1-5/d);return [a[0]+(t[0]-a[0])*m,a[1]+(t[1]-a[1])*m]};   // the cuff stops short: the palm lands on the spot
+    const arm=side=>{const a=R([side*15,-91]),to=side>0?hr:hl;return G(side>0?'hand':'hand2',side>0?'Move the right arm':'Move the left arm',cutSheet(cutLimb(a,back(a,to),12,11,30,46,side,top,(p,q)=>cutHand(p,q,side,skin))))};
+    const open=`<g transform="translate(${x},${y}) scale(${s})" ${o.cls?`class="${o.cls}"`:''}>`;
+    if(o.only==='near')return open+arm(fd)+'</g>';
+    // trousers: one sheet. With both feet planted they are a single inverted V, cut level at the ground.
+    const fr=o.foot?own(o.foot):[pose.feet[0],0],fl=o.foot2?own(o.foot2):[pose.feet[1],0],planted=p=>p[1]>-2.5&&Math.abs(p[0])<32;
+    const leg=(side,p)=>planted(p)?cutFoot([p[0],-40],[p[0],p[1]-4.5],side,shoe)+poly([[side*18,-58],[p[0]+side*8,-4.5],[p[0]-side*8,-4],[side*.5,-40],[-side,-58]],jeans)
+      :strip(side*9.5,-57,side*9.5,-50,17,jeans)+circ(side*9.5,-50,8.5,jeans)+cutLimb([side*9.5,-50],[p[0],p[1]-4.5],17,16,40,54,side,jeans,(u,v)=>cutFoot(u,v,side,shoe));
+    const [nx,ny]=R([0,-98]),H=inner=>`<g transform="translate(${f(nx)},${f(ny+98)}) rotate(${f(tilt)} 0 -98)">${inner}</g>`;
+    let g=H(cutHair(cut,hair,'back'));
+    const toFar=fd>0?hl:hr,over=toFar[1]<-99&&Math.abs(toFar[0])<26;
+    if(!over)g+=arm(-fd);
+    g+=cutSheet(poly([[-18,-60],[18,-60],[18,-50],[0,-38],[-18,-50]],jeans)+G('foot2','Move the left leg',leg(-1,fl))+G('foot','Move the right leg',leg(1,fr)));
+    g+=G('body','Lean the body',poly([R([-11,-100]),R([11,-100]),R([20,-96]),R([21,-74]),R([22,-51]),...cutTear(R([22,-50]),R([-21,-51]),11,1.5,k+3),R([-21,-51]),R([-20,-75]),R([-19,-96])],top));
+    g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+cutFace(lk*2,-114,17.5,F,skin,G)+cutHair(cut,hair,'front')));
+    if(over)g+=arm(-fd);
+    return open+g+arm(fd)+'</g>'},
+};
+
+/* ---- posing by hand, and designing a Dev ---- */
+/* handwriting in black pen */
+const cutWords=(x,y,s,size,rot=0,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" fill="${C.ink}" text-anchor="${anchor}" transform="rotate(${rot} ${x} ${y})" style="font-family:'Patrick Hand','Bradley Hand','Comic Neue',cursive;pointer-events:none">${s}</text>`;
+/* dragging a puppet that stands at (px,py) at size s: which part, and where the pointer is */
+const cutMood=S=>['happy','wow','worry','flat','sleep'][(S.m===undefined?S.n:S.m)%5];
+function cutDrag(S,x,y,key,px,py,s){S.m=S.m||0;const o=S.o=S.o||{},F=S.F=S.F||{};
+  if(key==='hand'||key==='hand2'||key==='foot'||key==='foot2')o[key]=[x,key[0]==='f'?Math.min(y,py):y];
+  else if(key==='body')o.lean=clamp(Math.atan2(x-px,py-52*s-y)*57.3,-25,25);
+  else if(key==='head')o.tilt=clamp(Math.atan2(x-px,py-98*s-y)*57.3-(o.lean||0),-30,30);
+  else{const lx=(x-px)/s,ly=(y-py)/s;
+    if(key==='eyes'){F.px=clamp((lx-Math.sign(lx)*7)/4,-1,1);F.py=clamp((ly+116)/4,-1,1);F.lid=clamp((ly+113)/6,0,1)}
+    else if(key==='mouth'){F.smile=clamp((ly+107)/3,-1,1);F.open=clamp((ly+103)/6,0,1);F.wide=clamp(.6+Math.abs(lx)/10,.6,1.5)}}}
+/* ---- the design page: one row of papers per part ---- */
+const CUT_ROWS=[
+  {key:'cut',name:'Hair',of:CUT_CUTS,say:['long','bob','wavy','curls','ponytail','bun','short','none']},
+  {key:'hair',name:'Colour',of:['#4f3c14','#1d1a19','#6b3f22','#a4472a','#b98a35','#e3c878','#9ba1a6','#7c52a5'],say:['brown','black','chestnut','red','dark blond','blond','grey','purple']},
+  {key:'skin',name:'Skin',of:['#efba2a','#f2d3ad','#e8b98a','#c98d55','#a86c3c','#8a5634','#6b4329','#4a2d1c'],say:['yellow','pale','peach','tan','light brown','brown','dark brown','deep brown']},
+  {key:'top',name:'Sweater',of:['#7a1c1a','#ee8130','#e0a92e','#3f7d4a','#2e9a93','#3d6fb5','#7c52a5','#cf5a72'],say:['maroon','orange','mustard','green','teal','blue','purple','pink']},
+  {key:'jeans',name:'Trousers',of:['#1780ab','#34487a','#48505f','#2b2a28','#8a6a45','#5b6b3a','#4d4670','#d9b38a'],say:['blue','navy','grey','black','brown','olive','plum','tan']},
+  {key:'shoe',name:'Shoes',of:['#2b2a28','#8b5a3c','#d5433c','#f5c542','#4c9a52','#3d6fb5','#7c52a5','#f8f4ea'],say:['black','brown','red','yellow','green','blue','purple','white']},
+];
+/* the reader's Dev, kept in this browser; only choices on the page are believed */
+let CUT_MINE=null;
+function cutMine(){if(CUT_MINE)return CUT_MINE;CUT_MINE={...CUT_DEVS[0],shoe:'#2b2a28'};
+  try{const d=JSON.parse(localStorage.getItem('my-dev')||'{}');CUT_ROWS.forEach(r=>{if(r.of.includes(d[r.key]))CUT_MINE[r.key]=d[r.key]})}catch(_){}
+  return CUT_MINE}
+function cutKeep(W){CUT_MINE=W;try{localStorage.setItem('my-dev',JSON.stringify(W))}catch(_){}}
+/* a ring drawn round a choice */
+const cutRing=(x,y,r)=>{const p=[];for(let i=0;i<=10;i++){const a=-1.8+i/10*6.7;p.push([x+Math.cos(a)*(r-1+i*.25),y+Math.sin(a)*(r+1-i*.15)])}return cutPen(p,2.6,3)};
+/* the reader's Dev plays the Dev in this book: call once from the book's helpers.js */
+function cutStar(){CUT_DEVS[0]=cutMine()}
+/* the design page. A scene uses these as its draw, tap and drag. */
+const CUT_DESIGN={
+  tap(S,key){const [k,i]=key.split(':'),W=cutMine();
+    if(k==='mix')CUT_ROWS.forEach(r=>W[r.key]=r.of[Math.floor(Math.random()*r.of.length)]);
+    else if(i!==undefined)W[k]=CUT_ROWS.find(r=>r.key===k).of[+i];
+    else{S.m=(S.m||0)+1;S.o={};S.F={};return}
+    cutKeep(W)},
+  drag(S,x,y,key){cutDrag(S,x,y,key,164,484,2.9)},
+  draw(S){const W=cutMine();let g=as(STYLE,'cutout',()=>dev(164,484,2.9,DEVS[0],{m:cutMood({n:0,m:S.m}),grab:true,wear:W,...(S.o||{}),face:S.F}));
+    CUT_ROWS.forEach((r,j)=>{const y=46+j*68;g+=cutWords(322,y+7,r.name,23);
+      r.of.forEach((v,i)=>{const x=440+i*45,on=W[r.key]===v;
+        g+=`<g class="hot" data-tap="${r.key}:${i}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${r.name}: ${r.say[i]}"><rect x="${x-22}" y="${y-32}" width="45" height="64" fill="#000" opacity="0"/>`
+          +(r.key==='cut'?cutHead(x,y,12,{...W,cut:v}):box(x-15,y-16,30,32,v))+(on?cutRing(x,y,r.key==='cut'?25:24):'')+'</g>'})});
+    return g+`<g class="hot" data-tap="mix" tabindex="0" role="button" aria-label="Surprise me">`+box(505,446,160,40,'#e8b200')+cutWords(585,474,'Surprise me',25,-1,'middle')+'</g>'},
 };
 
 
@@ -749,12 +1552,19 @@ const SC=[
 
 /* ---------- the book ---------- */
 const $=id=>document.getElementById(id),stage=$('stage'),art=$('art'),sheet=$('sheet');
-let idx=0,drag=null,moved=false,swipe=null,enterT=0;
+let idx=0,drag=null,dragTap=null,moved=false,swipe=null,enterT=0;
 /* style and cast: ?style= and ?cast= win, then the page's own, then the book's, then paper */
 let Q;try{Q=new URLSearchParams(location.search)}catch(_){Q=new URLSearchParams()}
 function dress(sc){const st=Q.get('style')||sc.style||BOOK.style;STYLE=STYLES.includes(st)?st:'paper';useCast(Q.get('cast')||sc.cast||BOOK.cast);
   try{document.documentElement.dataset.style=STYLE;document.documentElement.dataset.cast=CAST}catch(_){}}
-function render(enter,focusKey){const sc=SC[idx];dress(sc);
+/* a world page (sc.world = {mount(host,S), unmount()}) gets a layer of its own over the stage, for a live 3D scene
+   (see engine/runtime/world.js); the stage's SVG stays underneath, drawn as usual, as its fallback and its frame */
+let WORLD=null;
+function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.world.unmount()}catch(_){}WORLD.host.remove();WORLD=null}
+  if(!sc.world)return;const host=document.createElement('div');host.className='world';sheet.insertBefore(host,stage.nextSibling);
+  ['pointerdown','pointermove','pointerup','wheel','click'].forEach(t=>host.addEventListener(t,e=>e.stopPropagation()));   // the world's own drags are not page swipes
+  try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
+function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
   art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S);
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;
@@ -774,16 +1584,18 @@ function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&lis
     b.addEventListener('click',()=>{let t;copyText(cmd).then(()=>{b.textContent='Copied';b.classList.add('done')},()=>{b.textContent='Select it';const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)})
       .finally(()=>{clearTimeout(t);t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1500)})});
     li.append(code,b);ul.appendChild(li)}}
-function go(i,dir){if(i<0)return;idx=i>=SC.length?1:i;S={n:0};
+function go(i,dir){if(i<0)return;idx=i>=SC.length?(SC[1].once?2:1):i;   /* once: a page the story skips when it comes round again */
+  S={n:0};
   sheet.classList.remove('turnN','turnP');void sheet.offsetWidth;sheet.classList.add(dir<0?'turnP':'turnN');render(true)}
 function tap(key,kb){const sc=SC[idx];sc.tap?sc.tap(S,key):S.n++;if(SC[idx]===sc)render(false,kb&&key)}
 
 stage.addEventListener('click',e=>{if(moved){moved=false;return}const t=e.target.closest('[data-tap]');if(t)tap(t.dataset.tap)});
 stage.addEventListener('keydown',e=>{const t=e.target.closest('[data-tap]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();tap(t.dataset.tap,true)}});
-stage.addEventListener('pointerdown',e=>{moved=false;if(e.target.closest('[data-drag]')){drag=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}}else swipe={x:e.clientX,y:e.clientY}});
+stage.addEventListener('pointerdown',e=>{moved=false;const dg=e.target.closest('[data-drag]');if(dg){drag=dg.dataset.drag||'t';dragTap=dg.dataset.tap;try{stage.setPointerCapture(e.pointerId)}catch(_){}}else swipe={x:e.clientX,y:e.clientY}});
 stage.addEventListener('pointermove',e=>{if(!drag)return;const r=stage.getBoundingClientRect();moved=true;S.n=1;
-  SC[idx].drag(S,(e.clientX-r.left)/r.width*800,(e.clientY-r.top)/r.height*500);render(false)});
-const end=e=>{if(swipe&&e.type==='pointerup'){const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){moved=true;go(idx+(dx<0?1:-1),dx<0?1:-1);setTimeout(()=>moved=false,50)}}drag=null;swipe=null};
+  SC[idx].drag(S,(e.clientX-r.left)/r.width*800,(e.clientY-r.top)/r.height*500,drag);render(false)});
+const end=e=>{if(drag&&!moved&&e.type==='pointerup'&&dragTap){moved=true;tap(dragTap)}   // a press that never moved is a tap: capture sends its click to the stage, so it is handled here
+  if(swipe&&e.type==='pointerup'){const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){moved=true;go(idx+(dx<0?1:-1),dx<0?1:-1);setTimeout(()=>moved=false,50)}}drag=null;swipe=null};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 $('next').addEventListener('click',()=>go(idx+1,1));$('prev').addEventListener('click',()=>go(idx-1,-1));
 document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(idx+1,1);else if(e.key==='ArrowLeft')go(idx-1,-1)});
