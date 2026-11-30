@@ -13,7 +13,7 @@
   'runbook-3am',
   'around-the-world',
   'devs-join',
-  'more-eyes',
+  'weekend',
   'release-health',
   'automate',
   'ship-often',

@@ -1419,7 +1419,7 @@ const SC=[
 
 /* devs-join */ Object.assign({name:"devs-join"},
 ({
-  cap: 'Once the Dev does that, other devs are gonna join in.',
+  cap: 'Once they share the runbooks, other devs are gonna join in, and things are gonna get fixed a lot faster.',
   hint: 'Tap the Dev to invite a friend.',
 }),
 ({
@@ -1428,29 +1428,29 @@ const SC=[
   const one=i=>{const[x,y]=P[i];return `<g class="${i===n-1?'pop':''}">`+dev(x,y,1.2,DEVS[i+1],{m:'happy',look:x<400?1:-1,...(x<400?{hand:[x+40,y-76]}:{hand2:[x-40,y-76]})})+book(x+(x<400?34:-62),y-95,28)+'</g>'};
   for(let i=0;i<Math.min(n,2);i++)s+=one(i);
   s+=hot('Invite another dev',dev(400,350,1.55,DEVS[0],{m:'happy',up:n>0,...(n>2?{up2:true}:{hand2:[376,272]})})+book(376,235,48));
-  for(let i=2;i<n;i++)s+=one(i);return s},
+  for(let i=2;i<n;i++)s+=one(i);return s+(n>2?`<g class="${n===3?'pop':''}">`+txt(390,88,'fixed!',44,C.green)+check(482,72,36,C.green)+'</g>':'')},
 })),
 
-/* more-eyes */ Object.assign({name:"more-eyes"},
+/* weekend */ Object.assign({name:"weekend"},
 ({
-  cap: 'With more eyes on those runbooks, they respond faster, and can tell at a glance if production is healthy.',
-  hint: 'Tap the runbook to add more eyes.',
+  cap: 'When things get fixed faster, the pager is gonna go quiet. The Dev won’t know what to do with a whole weekend.',
+  hint: 'Tap the Dev.',
 }),
 ({
-  bg: C.lilac,
- draw(S){const n=Math.min(S.n,6),L=Math.min(3+S.n,8);let b=box(150,170,205,270,C.white)+box(358,170,205,270,C.white)+strip(356,165,356,445,8,C.red);
-  for(let i=0;i<L;i++){const y=205+i*28;b+=strip(172,y,330-h(i,1,1)*20,y,4,C.grey)+strip(380,y,540-h(i,2,2)*20,y,4,C.grey)}
-  let s=hot('Add more eyes',b);
-  for(let i=0;i<n;i++){const x=120+i*92+(i%2)*10,y=95-(i%2)*38;s+=`<g class="${i===n-1?'pop':''}">`+circ(x,y,18,C.white)+circ(x+40,y,18,C.white)+circ(x+3,y+6,8,C.ink)+circ(x+43,y+6,8,C.ink)+'</g>'}
-  if(n>=2)s+=`<g class="${n===2?'pop':''}">`+strip(210,430,260,340,12,C.yellow)+poly([[204,440],[204,426],[216,432]],C.ink)+'</g>';
-  if(n>=4)s+=`<g class="${n===4?'pop':''}">`+strip(520,430,470,345,12,C.teal)+poly([[526,440],[526,426],[514,432]],C.ink)+'</g>';
-  const hc=n>=4?C.green:n>=2?C.lime:C.orange;
-  return s+heart(680,270,4.2,hc)+txt(680,385,n>=4?'healthy!':'healthy?',28,C.ink)},
+  bg: C.sky,
+ draw(S){const n=Math.min(S.n,4);let s=poly([[-5,400],[200,384],[430,396],[640,380],[805,398],[805,505],[-5,505]],C.lime)+circ(690,86,48,C.yellow)+circ(130,90,54,C.white,22)+circ(185,104,40,C.white,17);
+  // the pager, asleep on a stump
+  s+=box(96,400,110,64,C.brown)+box(104,328,94,74,C.ink)+box(114,338,74,36,C.lime)+[132,170].map((x,i)=>cutPen([[x-9,354],[x,359],[x+9,354]],2.6,i+2)).join('')+heart(151,390,.45,C.red)+txt(216,318,'z z z',26,C.white,'start');
+  if(n>2)s+=`<g class="${n===3?'pop':''}">`+poly([[520,470],[590,424],[770,424],[740,470]],C.red)+[[560,452],[628,452],[696,452]].map(([x,y])=>strip(x,y-22,x-14,y+14,6,C.white)).join('')+circ(650,428,34,C.kraft,14)+circ(650,418,30,C.orange,9)+'</g>';
+  if(n>1)s+=`<g class="${n===2?'pop':''}">`+strip(440,470,440,380,7,C.green)+[0,1,2,3,4,5].map(i=>circ(440+Math.cos(i*1.047)*19,372+Math.sin(i*1.047)*19,12,C.pink)).join('')+circ(440,372,12,C.yellow)+'</g>';
+  if(n>0)s+=`<g class="${n===1?'pop':''}">`+`<path d="M392,276 Q470,250 560,128" fill="none" stroke="${C.ink}" stroke-width="2"/>`+poly([[560,60],[600,104],[560,168],[520,104]],C.red)+poly([[560,60],[600,104],[560,168]],C.orange)+strip(560,168,584,206,4,C.purple)+strip(584,206,572,236,4,C.purple)+'</g>';
+  s+=hot('Do something with the weekend',dev(330,474,1.75,DEVS[0],n===0?{m:'flat',look:-1}:{m:n>2?'wow':'happy',look:1,pose:'happy',hand:[394,274],...(n>2?{up2:true}:{})}));
+  return s+(n>3?txt(345,52,'Is it always like this?',34,C.ink,'middle','pop'):'')},
 })),
 
 /* release-health */ Object.assign({name:"release-health"},
 ({
-  cap: 'If the Dev can tell production is healthy, they can see when a release hurts it.',
+  cap: 'After a weekend like that, they’re gonna want to ship something, and the graph is gonna tell them right away if a release hurts.',
   hint: 'Tap RELEASE. Not every release goes well.',
 }),
 ({
@@ -1465,7 +1465,7 @@ const SC=[
 
 /* automate */ Object.assign({name:"automate"},
 ({
-  cap: 'If the devs can see that each release is safe, they can automate releases.',
+  cap: 'If the graph can tell which releases hurt, they’re gonna want the health check to stop the bad ones for them.',
   hint: 'Pull the lever.',
 }),
 ({
@@ -1482,23 +1482,25 @@ const SC=[
 
 /* ship-often */ Object.assign({name:"ship-often"},
 ({
-  cap: 'If they can automate releases, they can ship more often.',
-  hint: 'Press UPDATE.',
+  cap: 'Once the bad ones get stopped, they can ship whenever they want. They’re gonna ship ten times before lunch.',
+  hint: 'Press UPDATE. Ten times.',
 }),
 ({
   bg: C.sky,
- draw(S){const n=Math.min(1+S.n,6),c=i=>i===n-1&&S.n?'pop':'';let s=circ(110,90,62,C.white,25)+circ(170,106,44,C.white,19)+circ(640,70,58,C.white,23)+circ(700,88,42,C.white,18)+circ(150,400,50,C.white,20)+box(290,30,220,440,C.ink)+box(306,60,188,372,C.white);
-  const parts=[()=>box(316,70,168,44,C.blue),()=>circ(360,165,34,C.pink),()=>box(410,132,70,66,C.lime),()=>box(320,215,160,34,C.yellow),()=>poly([[330,330],[365,265],[400,330]],C.purple),()=>heart(440,300,1.9,C.red)];
+  tap(S){S.n=S.n>=10?0:S.n+1},
+ draw(S){const k=Math.min(S.n,10),n=Math.min(1+k,6),c=i=>i===n-1&&k&&k<6?'pop':'',m=540+k*18,t=Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+(m<720?' AM':' PM');let s=circ(110,60,62,C.white,25)+circ(170,76,44,C.white,19)+circ(740,50,48,C.white,19)+box(270,30,220,440,C.ink)+box(286,60,188,372,C.white);
+  const parts=[()=>box(296,70,168,44,C.blue),()=>circ(340,165,34,C.pink),()=>box(390,132,70,66,C.lime),()=>box(300,215,160,34,C.yellow),()=>poly([[310,330],[345,265],[380,330]],C.purple),()=>heart(420,300,1.9,C.red)];
   for(let i=0;i<n;i++)s+=`<g class="${c(i)}">${parts[i]()}</g>`;
-  s+=txt(400,415,'v1.'+S.n,26,C.ink);
-  s+=hot('Release an update',box(55,200,185,84,C.green)+txt(147,257,'UPDATE',36,C.white));
-  for(let i=0;i<Math.min(S.n,6);i++)s+=rocket(580+(i%3)*76,430-Math.floor(i/3)*150-(i%3)*40,i===Math.min(S.n,6)-1?'pop':'');
+  s+=txt(380,415,'v1.'+k,26,C.ink)+box(556,36,196,64,C.ink)+txt(654,83,t,38,C.lime);
+  for(let i=0;i<k;i++)s+=rocket(556+(i%5)*52,440-Math.floor(i/5)*150-(i%2)*20,i===k-1?'pop':'');
+  s+=hot('Release an update',box(42,170,185,84,C.green)+txt(134,227,'UPDATE',36,C.white))+dev(120,486,1.4,DEVS[0],{m:k===10?'wow':'happy',look:1,pose:'happy',...(k?{hand:[170,286],face:{py:-.6}}:{})});
+  if(k===10)s+=`<g class="pop">`+box(540,108,226,64,C.yellow)+txt(653,155,'LUNCH!',42,C.red)+'</g>';
   return s},
 })),
 
 /* happy-dev */ Object.assign({name:"happy-dev"},
 ({
-  cap: 'If the Dev spends more time writing code, the Dev is happier and gets more done.',
+  cap: 'After that, they’re gonna have the whole afternoon to write code, which is all the Dev ever wanted.',
   hint: 'Tap the Dev.',
 }),
 ({
@@ -1514,7 +1516,7 @@ const SC=[
 
 /* mobile */ Object.assign({name:"mobile"},
 ({
-  cap: 'When the Dev is happier, their buddy the mobile engineer is gonna want that too. Now they want a platform so mobile can log metrics.',
+  cap: 'When their buddy the mobile engineer sees a Dev that happy, they’re gonna want metrics too. Now they need a platform.',
   hint: 'Tap the thought bubble to build.',
 }),
 ({
@@ -1529,7 +1531,7 @@ const SC=[
 
 /* platform */ Object.assign({name:"platform"},
 ({
-  cap: 'With one metrics platform, the devs can check that server changes are safe for every client. Mobile apps too!',
+  cap: 'Once they have a platform, everybody’s gonna want a dashboard, even the watch. Now one look says a change is safe for every client.',
   hint: 'Tap the server to ship a change.',
 }),
 ({
@@ -1541,13 +1543,14 @@ const SC=[
   s+=box(606,70,108,70,C.ink)+box(613,77,94,56,C.white)+box(590,140,140,12,C.grey);
   s+=box(70,330,110,80,C.ink)+box(78,338,94,64,C.white);
   s+=strip(670,320,670,430,22,C.brown)+box(646,350,48,50,C.ink)+box(652,356,36,38,C.white);
+  if(S.n)[[108,72,44,78],[613,77,94,56],[78,338,94,64],[652,356,36,38]].forEach(([x,y,w,hh],i)=>s+=ribbon([.2,.5,.4,.8].map((v,j)=>[x+w*(.15+j*.23),y+hh*(.85-v*.65)]),i===3?4:5,[C.red,C.blue,C.teal,C.purple][i],'draw'));
   D.forEach(([x,y],i)=>{const bx=x+(i%2?-66:60),by=y-40;s+=S.n?`<g class="pop" style="animation-delay:${i*130}ms">`+circ(bx,by,22,C.green)+check(bx-2,by-2,20,C.white)+'</g>':circ(bx,by,22,C.grey)+txt(bx,by+11,'?',30,C.white)});
   return s+dev(400,492,1.15,DEVS[0],{m:S.n?'happy':'flat',up:S.n>0})},
 })),
 
 /* fast */ Object.assign({name:"fast"},
 ({
-  cap: 'When the devs can do that, they can move as fast as they can code.',
+  cap: 'If one look says it’s safe, they’re gonna move as fast as they can code.',
   hint: 'Tap the keyboard rocket.',
 }),
 ({
@@ -1562,13 +1565,13 @@ const SC=[
 
 /* new-metrics */ Object.assign({name:"new-metrics"},
 ({
-  cap: 'And if they can move as fast as they can code, you’re gonna need some new metrics. And then…',
+  cap: 'And if they move as fast as they can code, they’re gonna ask bigger questions, and you’re gonna need some new metrics. And then…',
   hint: 'Give the Dev a metric.',
 }),
 ({
   bg: P.teal,
   tap: ()=>go(SC.length,1),
- draw(){let s=dev(190,468,1.8,DEVS[0],{m:'wow',look:1})+txt(330,150,'?',90,C.ink)+txt(400,110,'?',60,C.red);
+ draw(){let s=dev(190,468,1.8,DEVS[0],{m:'wow',look:1})+cutWords(60,70,'Is it fast on a train?',32,-3)+cutWords(330,56,'What do people love?',32,2)+cutWords(300,116,'What should we build next?',32,-2);
   [[330,455],[385,460],[440,452],[360,412],[415,410],[470,470],[390,368]].forEach(([x,y],i)=>s+=metric(x,y,28,MC[i]));
   return s+arm(250)+hot('Give the Dev a new metric',giftCard(430,170,.8,-3,'p99_latency: 240 ms'))},
 }))

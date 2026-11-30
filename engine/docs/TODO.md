@@ -4,6 +4,8 @@
 
 Seen by Pat on 2026-11-30: pages look laggy as they load, and scenes that pan (the forest, `books/studies/pages/old-growth`) lag as the camera moves.
 
+Parked by Pat the same day: the lag was probably on load, and is not urgent. Background scenes are a separate talk, less about speed than about interleaving the pan with the subjects on the screen: how the camera move and the figures' own movement share depth and timing.
+
 **What the code does, from reading it:**
 
 - A baked pan is one JPEG per position (`rendered()` in `engine/runtime/diorama.js`; the forest has 72, 5.9 MB in all). Nothing preloads or decodes them, so each new position can wait on a download and a decode while the finger is moving.

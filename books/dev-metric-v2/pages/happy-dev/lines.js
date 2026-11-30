@@ -1,4 +1,4 @@
 ({
-  cap: 'If the Dev spends more time writing code, the Dev is happier and gets more done.',
+  cap: 'After that, they’re gonna have the whole afternoon to write code, which is all the Dev ever wanted.',
   hint: 'Tap the Dev.',
 })
