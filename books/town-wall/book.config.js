@@ -4,6 +4,7 @@
   swatch: '#d9b38a',
   blurb: 'A short history of knocking: rams, catapults, trebuchets, cannons, forty pigs and a pumpkin.',
   aliases: [],
+  series: 'Just for fun',
   form: 'chain',
   style: 'paper',
   cast: 'cutout',

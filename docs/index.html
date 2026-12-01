@@ -13,7 +13,7 @@ body{margin:0;background:var(--mat);background-image:linear-gradient(var(--line)
 main{max-width:920px;margin:0 auto;padding-block:40px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font-family:'Fredoka','Trebuchet MS',sans-serif;font-weight:700;font-size:clamp(2rem,6vw,3.2rem);margin:0 0 6px}
 p.lede{margin:0 0 32px;max-width:46ch;font-size:1.1rem;line-height:1.5}
-ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:28px}
 a{display:block;height:100%;box-sizing:border-box;background:var(--paper);color:var(--ink);text-decoration:none;padding:14px 14px 18px;box-shadow:0 10px 24px var(--shadow)}
 ul+ul,ul+h2.series{margin-top:44px}
 h2.series{color:var(--on-mat);font-size:1.6rem;margin-bottom:18px}
@@ -37,14 +37,10 @@ p.about a{display:inline;height:auto;background:none;box-shadow:none;padding:0;c
       <div class="swatch" style="background:#c9c8d0">a Metric…</div>
       <h2>If You Give a Dev a Metric</h2>
       <p>Design your own Dev, then give them a metric: graphs, pagers, a quiet weekend, and why you always need one more.</p></a></li>
-    <li><a href="town-wall/">
-      <div class="swatch" style="background:#d9b38a">a Wall…</div>
-      <h2>If You Give a Town a Wall</h2>
-      <p>A short history of knocking: rams, catapults, trebuchets, cannons, forty pigs and a pumpkin.</p></a></li>
     <li><a href="dev-agent/">
       <div class="swatch" style="background:#cdb8e3">an Agent…</div>
       <h2>If You Give a Dev an Agent</h2>
-      <p>Validation, guardrails, and the line between platform and application.</p></a></li>
+      <p>Pull requests by the pile, a reviewer who loves everything, and the guardrails that buy the Dev a good night’s sleep.</p></a></li>
     <li><a href="agent-request/">
       <div class="swatch" style="background:#cde6c1">a Request…</div>
       <h2>If You Give an Agent a Request</h2>
@@ -53,6 +49,10 @@ p.about a{display:inline;height:auto;background:none;box-shadow:none;padding:0;c
       <div class="swatch" style="background:#a9d5e8">a Metric… (v0)</div>
       <h2>If You Give a Dev a Metric</h2>
       <p>Graphs, thresholds, pagers, runbooks, and why you always need one more metric.</p></a></li>
+    <li><a href="dev-agent-v0/">
+      <div class="swatch" style="background:#cdb8e3">an Agent… (v0)</div>
+      <h2>If You Give a Dev an Agent</h2>
+      <p>Validation, guardrails, and the line between platform and application.</p></a></li>
   </ul>
   <h2 class="series">Getting Started</h2>
   <ul>
@@ -68,6 +68,13 @@ p.about a{display:inline;height:auto;background:none;box-shadow:none;padding:0;c
       <div class="swatch" style="background:#cdb8e3">How to Make a Picture Book</div>
       <h2>How to Make a Picture Book</h2>
       <p>A recipe for books like these, made with this repo and Claude Code, in every style it has.</p></a></li>
+  </ul>
+  <h2 class="series">Just for fun</h2>
+  <ul>
+    <li><a href="town-wall/">
+      <div class="swatch" style="background:#d9b38a">a Wall…</div>
+      <h2>If You Give a Town a Wall</h2>
+      <p>A short history of knocking: rams, catapults, trebuchets, cannons, forty pigs and a pumpkin.</p></a></li>
   </ul>
   <p class="about"><a href="https://github.com/patdmc/picture-books">How these books are made</a></p>
 </main>

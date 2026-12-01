@@ -1,9 +1,9 @@
 ({
   bg: P.kraft,
- draw(S){const del=S.n%2===1;let s=box(470,170,26,232,C.purple)+box(604,170,26,232,C.purple)+box(456,134,190,48,C.purple)+txt(551,168,'tests',24,C.white)+circ(551,215,15,del?C.lime:C.red)+box(430,402,240,22,C.ink);
-  const sheet=(x,y,c)=>`<g class="${c}">`+box(x,y,84,104,C.white)+txt(x+42,y+40,'test',24,C.ink)+strip(x+14,y+62,x+70,y+62,5,C.grey)+strip(x+14,y+80,x+56,y+80,5,C.grey)+'</g>';
-  s+=del?sheet(98,318,'pop'):sheet(205,285,'');
-  s+=poly([[80,380],[200,380],[188,470],[92,470]],C.dgrey)+box(72,366,136,18,C.dgrey);
-  s+=hot(del?'Put the test back':'Take the shortcut',agent(350,465,1.5,C.red,{look:del?-1:1,up:del}));
-  return s+dev(730,468,1.4,DEVS[0],{m:del?'wow':'flat',look:-1})+(del?mk(300,90,'all green!',36,-4,'pop'):'')},
+ draw(S){const del=S.n%2===1;let s=box(470,160,26,242,C.purple)+box(614,160,26,242,C.purple)+box(452,120,206,52,C.purple)+txt(555,156,'tests',28,C.white)+circ(555,206,17,del?C.lime:C.red)+box(430,402,250,22,C.ink);
+  const sheet=(x,y,r,c)=>`<g class="${c}"><g transform="translate(${x},${y}) rotate(${r})">`+box(0,0,84,104,C.white)+txt(42,40,'test',24,C.ink)+strip(14,62,70,62,5,C.grey)+strip(14,80,56,80,5,C.grey)+'</g></g>';
+  s+=del?sheet(96,290,12,'pop'):sheet(513,296,0,'');
+  s+=poly([[62,370],[202,370],[186,474],[80,474]],C.dgrey)+box(54,354,156,20,C.dgrey);
+  s+=hot(del?'Put the test back':'Take the shortcut',agent(345,470,1.75,C.red,del?{look:-1,m:'happy',hand2:[248,370],up:true}:{look:1,m:'flat',hand:[425,370]}));
+  return s+dev(708,474,1.6,DEVS[0],{m:del?'wow':'flat',look:-1})+(del?`<g class="pop">`+say(300,150,'All green!',{tx:340,ty:262,size:28})+'</g>':'')},
 })

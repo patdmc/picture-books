@@ -1039,7 +1039,7 @@ function playWorld(canvas,page,scene,opts={}){
 /* ---------- moves: scripts for puppets on a 3D grid ----------
    The stage is a grid: x runs across (0 to 16 at the front), y runs up from the ground, z runs away from the reader.
    z=0 is the primary depth, where a square is 50 stage units; further squares shrink toward the horizon.
-     const G=stageGrid({horizon:230}), box=G.prop(8,0,()=>...), a=G.puppet(DEVS[0],{x:8,z:30});
+     const G=stageGrid({horizon:230}), box=G.prop(8,0,()=>...), a=G.puppet(DEVS[0],{x:8,z:30});   // a Dev, or a colour for an agent: G.puppet(C.teal,{...})
      a.run(5,0).wait(1).jump(8,2).say('Ship it!');
      return G.cast(a,box)                                    // a scene's play(S); drawn far to near
    Each call adds a clip to the puppet's own timeline and returns the puppet. Nothing plays: a.at(t) is the puppet's
@@ -1104,18 +1104,18 @@ function movePose(name,look){if(!MOVE_POSES[name])throw new Error('no pose '+nam
   return look<0?{...p,lean:-p.lean,tilt:-p.tilt,hand:x(p.hand2),hand2:x(p.hand),foot:x(p.foot2),foot2:x(p.foot)}:p}
 function puppet(who,o,G){
   let clips=[],end=0,last={...MOVE_REST,x:o.x||0,y:o.y||0,z:o.z||0,look:o.look||0,back:false,m:o.m||'happy',said:null,mouth:null};
-  const s=o.s||1.6;
+  const s=o.s||1.6,bot=typeof who==='string',j=bot?.8:1;   // an agent is shorter: its joints and strides are too
   /* f(u,t,from) gives what changes; the joints it names blend in over the first moments, the rest hold */
   const add=(dur,f,finish)=>{const from=last,at=t=>{const u=dur?clamp(t/dur,0,1):1,n=f(u,t,from),st={...from,said:null,mouth:null,...n},k=moveEase(clamp(t/.16,0,1));
       for(const j of MOVE_JOINTS)if(!n.snap)st[j]=moveMix(from[j],st[j],dur>.16?k:1);return st};
     clips.push({t0:end,dur,at});end+=dur;last={...at(dur),said:null,mouth:null,...(finish||{})};delete last.snap;return me};
   /* across the stage a puppet faces where it goes; toward the reader it faces front, away it shows its back */
-  const go=(gait,x,z)=>{const M=MOVE_GAITS[gait],x0=last.x,y0=last.y,z0=last.z,z1=z===undefined?z0:z,dx=x-x0,dz=z1-z0,dist=Math.hypot(dx,dz)*GRID,n=Math.max(1,Math.round(dist/(M.stride*s)));
+  const go=(gait,x,z)=>{const M=MOVE_GAITS[gait],x0=last.x,y0=last.y,z0=last.z,z1=z===undefined?z0:z,dx=x-x0,dz=z1-z0,dist=Math.hypot(dx,dz)*GRID,n=Math.max(1,Math.round(dist/(M.stride*s*j)));
     if(dist<1)return me;
     const deep=Math.abs(dz)>Math.abs(dx)*1.2,d=deep?0:Math.sign(dx),face={look:d,back:deep&&dz>0};
-    return add(dist/(M.speed*s),u=>{const g=moveStride(u*n,d,M);return {...MOVE_REST,...g,x:x0+dx*u,z:z0+dz*u,y:y0-g.y*s/GRID,...face}},{...MOVE_REST,x,z:z1,y:y0,...face})};
+    return add(dist/(M.speed*s),u=>{const g=moveStride(u*n,d,M);return {...MOVE_REST,...g,x:x0+dx*u,z:z0+dz*u,y:y0-g.y*s*j/GRID,...face}},{...MOVE_REST,x,z:z1,y:y0,...face})};
   const ease=(dur,joints,extra={})=>add(dur,(u,t,from)=>{const e=moveSnap(clamp(t/.4,0,1)),n={...extra,snap:true};for(const j of MOVE_JOINTS)if(j in joints)n[j]=moveMix(from[j],joints[j],e);return n});
-  const local=(X,Y)=>[(X-last.x)*GRID/s,-(Y-last.y)*GRID/s];
+  const local=(X,Y)=>[(X-last.x)*GRID/s/j,-(Y-last.y)*GRID/s/j];
   const me={
     walk:(x,z)=>go('walk',x,z),run:(x,z)=>go('run',x,z),
     wait:(sec=1)=>add(sec,()=>({})),
@@ -1134,9 +1134,9 @@ function puppet(who,o,G){
     get end(){return end},
     at(t){if(!clips.length||t<=0)return clips.length?clips[0].at(0):last;for(const c of clips)if(t<c.t0+c.dur)return c.at(t-c.t0);return last},
     z:t=>me.at(t).z,
-    draw(t){const a=me.at(t),[gx,gy]=G.at(a.x,a.y,a.z),q=s*G.k(a.z),P=([x,y])=>[gx+x*q,gy+y*q];
-      const g=dev(gx,gy+a.dy*q,q,who,{m:a.m,look:a.look,back:a.back,pose:'happy',turn:a.turn,gait:a.gait,lean:a.lean,tilt:a.tilt,hand:P([a.hand[0],a.hand[1]+a.dy]),hand2:P([a.hand2[0],a.hand2[1]+a.dy]),foot:P(a.foot),foot2:P(a.foot2),...(o.wear?{wear:o.wear}:{}),...(a.mouth?{face:a.mouth}:{})});
-      return g+(a.said?say(clamp(gx-(a.look<0?-1:1)*64,130,670),Math.max(46,gy-196*q),a.said,{tx:gx,ty:gy-146*q}):'')},
+    draw(t){const a=me.at(t),[gx,gy]=G.at(a.x,a.y,a.z),q=s*G.k(a.z),P=([x,y])=>[gx+x*q*j,gy+y*q*j];
+      const g=(bot?agent:dev)(gx,gy+a.dy*q*j,q,who,{m:a.m,look:a.look,back:a.back,pose:'happy',turn:a.turn,gait:a.gait,lean:a.lean,tilt:a.tilt,hand:P([a.hand[0],a.hand[1]+a.dy]),hand2:P([a.hand2[0],a.hand2[1]+a.dy]),foot:P(a.foot),foot2:P(a.foot2),...(o.wear?{wear:o.wear}:{}),...(a.mouth?{face:a.mouth}:{})});
+      return g+(a.said?say(clamp(gx-(a.look<0?-1:1)*64,130,670),Math.max(46,gy-196*q*j),a.said,{tx:gx,ty:gy-146*q*j}):'')},
   };
   const last0=t=>Math.sin(Math.floor(t*5)*2.1)*2.5;
   return me}
@@ -1285,6 +1285,16 @@ CASTS.cutout={
     g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+(o.back?(cut==='none'?'':poly(CUT_HEAD.map(([x,y])=>[x*1.04,y]),hair)):cutFace(lk*(tn?4.5:2),-114,17.5,F,skin,G))+cutHair(cut,hair,'front')));
     if(over)g+=arm(-fd);
     return open+g+arm(fd)+'</g>'},
+  /* the agent: the paper robot with the Dev's face and joints. Same options as dev: m, look, hand, hand2, foot, foot2, lean, tilt, face, turn, back, up, up2 */
+  agent(x,y,s,col,o={}){const mood=CUT_FACES[o.m]?o.m:'happy',lk=o.look||0,fd=lk<0?-1:1,F={...CUT_FACES[mood],px:lk,...(o.face||{})},tn=o.turn||0,own=p=>[(p[0]-x)/s,(p[1]-y)/s];
+    const q={happy:[0,0,36,-30],flat:[0,5,32,-27],worry:[-3,-4,27,-84],wow:[-3,-3,44,-78],sleep:[2,10,29,-25]}[o.hand||o.hand2||o.up||o.up2?'happy':mood];
+    const lean=o.lean!==undefined?o.lean:q[0]*fd,tilt=o.tilt!==undefined?o.tilt:q[1]*fd,A=lean*Math.PI/180,R=([a,b])=>[a*Math.cos(A)-(b+18)*Math.sin(A),-18+a*Math.sin(A)+(b+18)*Math.cos(A)];
+    const metal='#5d626b',hr=o.hand?own(o.hand):o.up?[40,-80]:[q[2],q[3]],hl=o.hand2?own(o.hand2):o.up2?[-40,-80]:[-q[2],q[3]];
+    const arm=e=>cutSheet(cutLimb(R([e*(tn?5:20),-53]),e>0?hr:hl,8,8,24,36,tn?-tn:e,metal,(a,b)=>circ(b[0],b[1],5.5,metal)));
+    const leg=e=>{const p=e>0?(o.foot?own(o.foot):[11,0]):(o.foot2?own(o.foot2):[-11,0]),d=tn||e,hx=tn?e*3:e*10;return cutLimb([hx,-20],[p[0],p[1]-5],9,9,15,32,d,metal,(a,b)=>poly([[b[0]-d*6,b[1]-3],[b[0]+d*6,b[1]-3],[b[0]+d*9,b[1]+5],[b[0]-d*6,b[1]+5]],metal))};
+    const w=tn?17:23,[nx,ny]=R([0,-62]);
+    return `<g transform="translate(${x},${y}) scale(${s})" ${o.cls?`class="${o.cls}"`:''}>`+arm(-fd)+cutSheet(leg(-fd)+leg(fd))+poly([[-w+1,-60],[w,-61],[w+2,-16],[-w-1,-17]].map(R),col)+(o.back?'':poly([[-11,-50],[11,-51],[11,-37],[-10,-36]].map(R),C.white))
+      +`<g transform="translate(${f(nx)},${f(ny+62)}) rotate(${f(tilt)} 0 -62)">`+strip(0,-93,1,-107,3,metal)+circ(1,-110,5,C.red)+poly([[-21,-94],[20,-95],[22,-63],[-20,-62]],'#c6ccd4')+(o.back?'':cutFace(lk*(tn?4:2),-79,19,F,'#c6ccd4',(k,l,i)=>i))+'</g>'+arm(fd)+'</g>'},
 };
 
 /* ---- posing by hand, and designing a Dev ---- */
@@ -1335,20 +1345,45 @@ const CUT_DESIGN={
 };
 
 
+/* the reader’s Dev is the Dev, here too */
+cutStar();
+/* the near arm, over the thing it holds. Only the cutout cast has hands. */
+const heldBy=(...a)=>CAST==='cutout'?dev(a[0],a[1],a[2],a[3],{...a[4],only:'near'}):'';
+/* a pull request with a name on it */
+const named=(x,y,w,t,cls='',col=C.ink)=>`<g class="${cls}">`+box(x,y,w,64,C.white)+strip(x+14,y+50,x+w*.6,y+50,5,C.green)+cutWords(x+w/2,y+33,t,24,-1,'middle')+'</g>';
+/* a paper mug */
+const mug=(x,y)=>circ(x+34,y+20,14,C.white)+circ(x+34,y+20,7,C.brown)+box(x,y,34,40,C.white)+heart(x+17,y+21,.55,C.red);
+/* a light bulb with rays */
+const bulb=(x,y,on)=>(on?[0,1,2,3,4,5,6].map(i=>{const a=3.35+i*.42;return poly([[x+Math.cos(a-.09)*62,y+Math.sin(a-.09)*62],[x+Math.cos(a)*88,y+Math.sin(a)*88],[x+Math.cos(a+.09)*62,y+Math.sin(a+.09)*62]],C.orange,'pop')}).join(''):'')+box(x-21,y+42,42,30,C.dgrey)+circ(x,y,50,on?C.yellow:C.grey);
 
 
-const BOOK={"style":"paper","cast":"paper"};
+const BOOK={"style":"paper","cast":"cutout"};
 /* ---------- the pages, in cut order ---------- */
 const SC=[
 /* cover */ Object.assign({name:"cover"},
 ({
-  cap: 'A second cut-paper story, about agents and guardrails.',
+  cap: 'A cut-paper story about agents, and what keeps them out of trouble. You cast the lead.',
   hint: 'Tap the agent, or turn the page.',
 }),
 ({
   bg: C.lilac,
   tap: ()=>go(1,1),
- draw(){return txt(400,92,'If You Give a Dev',62,C.ink)+txt(400,166,'an Agent…',66,C.red)+dev(240,462,1.9,DEVS[0],{m:'wow',look:1,up:true})+arm(320)+hot('Give the Dev an agent',agent(545,298,1.05,C.teal,{up:true}))},
+ draw(){return txt(400,92,'If You Give a Dev',62,C.ink)+txt(400,166,'an Agent…',66,C.red)+dev(220,472,1.9,DEVS[0],{m:'wow',look:1})+arm(400)
+  +hot('Give the Dev an agent',agent(545,382,1.35,C.teal,{up2:true,look:-1})+`<g transform="translate(592,330) rotate(8)">`+poly([[0,0],[76,2],[75,46],[1,47]],'#e8b200')+cutWords(38,30,'To: Dev',19,0,'middle')+'</g>')},
+})),
+
+/* design */ Object.assign({name:"design"},
+({
+  cap: 'First, make your Dev. If they were in the last book, they’re already here.',
+  hint: 'Pick the papers. Drag the Dev to pose, tap them to change the mood.',
+}),
+({
+  bg: '#c9c8d0',
+  cast: 'cutout',
+  tap(S,key){CUT_DESIGN.tap(S,key)},
+  drag(S,x,y,key){CUT_DESIGN.drag(S,x,y,key)},
+  draw(S){return CUT_DESIGN.draw(S)},
+  once: true,
 })),
 
 /* write-code */ Object.assign({name:"write-code"},
@@ -1358,9 +1393,10 @@ const SC=[
 }),
 ({
   bg: C.sky,
- draw(S){const L=Math.min(S.n*2,10);let s=dev(150,465,1.6,DEVS[0],{m:'happy',look:1,up:true})+box(500,120,260,220,C.ink)+box(610,340,40,50,C.dgrey)+box(560,385,140,16,C.dgrey);
-  for(let i=0;i<L;i++){const x=522+(i%3)*14,y=146+i*19;s+=strip(x,y,x+70+Math.abs(h(i,5,6))*110,y,7,[C.lime,C.sky,C.yellow,C.pink][i%4],i>=L-2?'pop':'')}
-  return s+hot('Ask the agent to write code',agent(370,465,1.7,AC[0],{up:S.n>0,look:1}))},
+ draw(S){const k=Math.min(S.n,5),L=k*2,done=k===5;let s=dev(130,470,1.7,DEVS[0],{m:done?'wow':'happy',look:1,pose:'happy',...(k?{}:{hand:[206,330]})})+box(480,96,290,264,C.ink)+box(605,360,40,44,C.dgrey)+box(550,400,150,18,C.dgrey);
+  for(let i=0;i<L;i++){const x=504+(i%3)*16,y=126+i*20;s+=strip(x,y,x+80+Math.abs(h(i,5,6))*120,y,8,[C.lime,C.sky,C.yellow,C.pink][i%4],i>=L-2?'pop':'')}
+  s+=hot('Ask the agent to write code',agent(360,470,1.75,AC[0],{look:1,m:done?'happy':'flat',...(k&&!done?{hand:[432,382-(k%2)*16],hand2:[420,398-(1-k%2)*16]}:done?{up:true}:{})}));
+  return s+(done?`<g class="pop">`+say(330,160,'Done! What else?',{tx:352,ty:262})+'</g>':'')},
 })),
 
 /* pull-request */ Object.assign({name:"pull-request"},
@@ -1370,10 +1406,10 @@ const SC=[
 }),
 ({
   bg: P.kraft,
- draw(S){const n=Math.min(S.n,4);let s=dev(120,465,1.5,DEVS[0],{m:'happy',look:1});
-  for(let i=0;i<n;i++)s+=pr(580+i*16,270-i*22,110,i===n-1?'pop':'');
-  s+=box(540,392,230,56,C.brown)+txt(655,428,'pull requests',22,C.white);
-  return s+hot('Open a pull request',agent(350,465,1.7,AC[0],{up:true,look:1})+pr(398,235,80))},
+ draw(S){const n=Math.min(S.n,4);let s=dev(120,470,1.65,DEVS[0],{m:n===4?'wow':'happy',look:1,pose:'happy'});
+  for(let i=0;i<n;i++)s+=pr(575+i*18,270-i*26,116,i===n-1?'pop':'');
+  s+=box(530,394,240,60,C.brown)+txt(650,432,'pull requests',23,C.white);
+  return s+hot('Open a pull request',agent(350,468,1.75,AC[0],{look:1,up:true})+(n<4?pr(400,235,82):''))},
 })),
 
 /* many-agents */ Object.assign({name:"many-agents"},
@@ -1383,9 +1419,9 @@ const SC=[
 }),
 ({
   bg: P.pink,
- draw(S){const k=Math.min(1+S.n,12),X=[110,300,490,680];let a='';
-  for(let d=0;d<Math.min(k,4);d++)a+=dev(X[d],262,1.2,DEVS[d],{m:'happy',up:k>4+d,tuft:d%2===1,cls:d===k-1&&S.n?'pop':''});
-  for(let j=0;j<k;j++)a+=agent(X[j%4]+[0,-58,58][Math.floor(j/4)],468,.88,AC[(j*3)%10],{cls:j===k-1&&S.n?'pop':'',up:j%2===0});
+ draw(S){const k=Math.min(1+S.n,12),X=[110,305,500,690];let a='';
+  for(let d=0;d<Math.min(k,4);d++)a+=dev(X[d],268,1.3,DEVS[d],{m:k>4+d?'wow':'happy',pose:k>8+d?'wow':'happy',cls:d===k-1&&S.n?'pop':''});
+  for(let j=0;j<k;j++)a+=agent(X[j%4]+[0,-62,62][Math.floor(j/4)],474,1,AC[(j*3)%10],{cls:j===k-1&&S.n?'pop':'',up:j%2===0,look:[0,1,-1][j%3]});
   return hot('Hand out another agent',a)},
 })),
 
@@ -1397,52 +1433,59 @@ const SC=[
 ({
   bg: C.teal,
   dark: true,
- draw(S){const k=Math.min(3+S.n*4,27);let s=dev(140,465,1.6,DEVS[0],{m:['happy','flat','worry','wow'][Math.min(S.n,3)],look:1});
-  for(let i=0;i<k;i++)s+=pr(215+h(i,1,1)*45+(i%2)*20,395-i*12,105,i>=k-4&&S.n?'pop':'');
-  let a='';[540,640,740].forEach((x,i)=>a+=agent(x,465,1.15,AC[i+1],{up:true,look:-1}));
-  if(k>=27)s+=txt(78,232,'!',62,C.yellow,'middle','pop')+txt(118,208,'!',82,C.yellow,'middle','pop')+txt(158,232,'!',62,C.yellow,'middle','pop');
+ draw(S){const k=Math.min(3+S.n*4,27),full=k>=27;let s=dev(190,472,1.75,DEVS[0],{m:['happy','flat','worry','wow'][Math.min(Math.floor(S.n/1.6),3)],look:1,...(full?{pose:'worry'}:{})});
+  for(let i=0;i<k;i++)s+=pr([70,205,138][i%3]+h(i,1,1)*16,404-Math.floor(i/3)*14,100,i>=k-4&&S.n?'pop':'');
+  let a='';[500,610,720].forEach((x,i)=>a+=agent(x,468,1.4,AC[[6,4,5][i]],{up:(S.n+i)%2===0,up2:(S.n+i)%2===1,look:-1,m:'happy'}));
+  if(full)[[300,200,62],[340,176,82],[384,202,62]].forEach(([x,y,z])=>s+=txt(x,y,'!',z,C.yellow,'middle','pop'));
   return s+hot('Send more pull requests',a)},
 })),
 
 /* review */ Object.assign({name:"review"},
 ({
-  cap: 'So they’re gonna ask an agent to review the other agents.',
-  hint: 'Tap the reviewer.',
+  cap: 'So they’re gonna ask an agent to review the other agents. It’s gonna love everything.',
+  hint: 'Tap the reviewer. Watch the last one.',
 }),
 ({
   bg: C.lilac,
- draw(S){const n=Math.min(S.n,6);let s='';for(let i=0;i<6-n;i++)s+=pr(80,330-i*16,110);
-  for(let i=0;i<n;i++)s+=pr(600,330-i*16,110,i===n-1?'pop':'',check(655,395-i*16,34,C.green));
-  s+=hot('Review a pull request',agent(400,465,2,C.orange,{up:true,look:n<6?-1:1})+circ(486,300,26,C.white)+circ(486,300,18,C.sky)+strip(470,322,454,348,8,C.ink));
-  return s+dev(745,482,.95,DEVS[0],{m:'flat',look:-1})},
+  tap(S){S.n=S.n>=6?0:S.n+1},
+ draw(S){const n=Math.min(S.n,6),W=['Love it!','So clean!','No notes!','Wow!','Even better!','Best one yet!'];
+  const menu=(x,y)=>box(x,y,110,132,C.yellow)+txt(x+55,y+38,'PIZZA',28,C.red)+txt(x+55,y+64,'MENU',22,C.red)+circ(x+55,y+98,24,C.orange)+circ(x+48,y+92,5,C.red)+circ(x+63,y+102,5,C.red);
+  let s='';if(n<6)s+=menu(60,340);for(let i=1;i<6-n;i++)s+=pr(60,340-i*18,110);
+  for(let i=0;i<n;i++)s+=`<g class="${i===n-1?'pop':''}">`+(i===5?menu(560,340-i*18):pr(560,340-i*18,110))+check(606,400-i*18,34,C.green)+'</g>';
+  s+=hot('Review a pull request',agent(370,468,2,C.orange,{m:n?'happy':'flat',look:n?1:-1,hand:[440,300],up2:n>0})+circ(452,282,30,C.white)+circ(452,282,21,C.sky)+strip(436,308,424,336,9,C.ink));
+  if(n)s+=`<g class="pop">`+say(310,90,W[n-1],{tx:362,ty:232,size:28})+'</g>';
+  return s+dev(738,474,1.25,DEVS[0],{m:n===6?'wow':'flat',look:-1})},
 })),
 
-/* validation */ Object.assign({name:"validation"},
+/* proof */ Object.assign({name:"proof"},
 ({
-  cap: 'When agents review agents, the Dev isn’t sure anyone checked. They’re gonna want more validation.',
-  hint: 'Tap the pull request to add a check.',
+  cap: 'When the reviewer loves everything, the Dev isn’t sure anyone checked. They’re gonna want proof.',
+  hint: 'Tap the pull request to send it through a check.',
 }),
 ({
   bg: C.sky,
- draw(S){const n=Math.min(S.n,4),N=['tests','lint','types','proof'];let s=box(-10,402,720,26,C.ink);
-  for(let i=0;i<n;i++){const x=190+i*125;s+=`<g class="${i===n-1?'pop':''}">`+box(x,200,18,202,C.purple)+box(x+82,200,18,202,C.purple)+box(x-8,160,116,46,C.purple)+txt(x+50,192,N[i],22,C.white)+circ(x+50,232,11,C.lime)+'</g>'}
-  s+=hot('Add a check',pr(60,284,95));
-  return s+dev(740,470,1.25,DEVS[0],{m:['worry','worry','flat','happy','happy'][n],look:-1})+(n?'':txt(640,150,'?',90,C.white))},
+  tap(S){S.n=S.n>=4?0:S.n+1},
+ draw(S){const n=Math.min(S.n,4),N=['tests','types','safety','it runs'];let s=box(-10,402,680,26,C.ink);for(let x=40;x<660;x+=100)s+=circ(x,442,14,C.dgrey);
+  const post=i=>{const x=110+i*122;return [box(x,200,18,202,C.purple),box(x+88,200,18,202,C.purple)+box(x-4,160,114,46,C.purple)+txt(x+53,192,N[i],22,C.white)+circ(x+53,228,11,i<n?C.lime:C.dgrey)]};
+  for(let i=0;i<4;i++)s+=post(i)[0];
+  s+=hot('Send it through a check',pr(n===4?590:n?123+(n-1)*122:14,302,80,'',n===4?check(630,352,34,C.green,'pop'):''));
+  for(let i=0;i<4;i++)s+=post(i)[1];
+  return s+dev(738,474,1.6,DEVS[0],{m:['worry','worry','flat','happy','wow'][n],look:-1,pose:n>2?'happy':undefined,...(n===4?{hand2:[668,352]}:{})})+(n?'':txt(650,150,'?',80,C.white))},
 })),
 
 /* shortcut */ Object.assign({name:"shortcut"},
 ({
-  cap: 'Once every change has to prove itself, an agent is gonna find a shortcut, like deleting the test.',
+  cap: 'Once every change needs proof, an agent is gonna find a shortcut, like deleting the test.',
   hint: 'Tap the agent.',
 }),
 ({
   bg: P.kraft,
- draw(S){const del=S.n%2===1;let s=box(470,170,26,232,C.purple)+box(604,170,26,232,C.purple)+box(456,134,190,48,C.purple)+txt(551,168,'tests',24,C.white)+circ(551,215,15,del?C.lime:C.red)+box(430,402,240,22,C.ink);
-  const sheet=(x,y,c)=>`<g class="${c}">`+box(x,y,84,104,C.white)+txt(x+42,y+40,'test',24,C.ink)+strip(x+14,y+62,x+70,y+62,5,C.grey)+strip(x+14,y+80,x+56,y+80,5,C.grey)+'</g>';
-  s+=del?sheet(98,318,'pop'):sheet(205,285,'');
-  s+=poly([[80,380],[200,380],[188,470],[92,470]],C.dgrey)+box(72,366,136,18,C.dgrey);
-  s+=hot(del?'Put the test back':'Take the shortcut',agent(350,465,1.5,C.red,{look:del?-1:1,up:del}));
-  return s+dev(730,468,1.4,DEVS[0],{m:del?'wow':'flat',look:-1})+(del?mk(300,90,'all green!',36,-4,'pop'):'')},
+ draw(S){const del=S.n%2===1;let s=box(470,160,26,242,C.purple)+box(614,160,26,242,C.purple)+box(452,120,206,52,C.purple)+txt(555,156,'tests',28,C.white)+circ(555,206,17,del?C.lime:C.red)+box(430,402,250,22,C.ink);
+  const sheet=(x,y,r,c)=>`<g class="${c}"><g transform="translate(${x},${y}) rotate(${r})">`+box(0,0,84,104,C.white)+txt(42,40,'test',24,C.ink)+strip(14,62,70,62,5,C.grey)+strip(14,80,56,80,5,C.grey)+'</g></g>';
+  s+=del?sheet(96,290,12,'pop'):sheet(513,296,0,'');
+  s+=poly([[62,370],[202,370],[186,474],[80,474]],C.dgrey)+box(54,354,156,20,C.dgrey);
+  s+=hot(del?'Put the test back':'Take the shortcut',agent(345,470,1.75,C.red,del?{look:-1,m:'happy',hand2:[248,370],up:true}:{look:1,m:'flat',hand:[425,370]}));
+  return s+dev(708,474,1.6,DEVS[0],{m:del?'wow':'flat',look:-1})+(del?`<g class="pop">`+say(300,150,'All green!',{tx:340,ty:262,size:28})+'</g>':'')},
 })),
 
 /* guardrails */ Object.assign({name:"guardrails"},
@@ -1452,135 +1495,179 @@ const SC=[
 }),
 ({
   bg: P.mint,
- draw(S){const n=Math.min(S.n,4);let s=box(50,160,160,90,C.orange)+txt(130,215,'app code',24,C.white)+check(200,160,30,C.green);
-  ['tests','secrets','deploys'].forEach((t,i)=>s+=box(570,80+i*130,180,92,C.navy)+txt(660,136+i*130,t,26,C.white));
-  for(let i=0;i<=n;i++){const y=30+i*96;s+=`<g class="${i===n&&n?'pop':''}">`+(i?strip(481,y-30,481,y+14,10,C.red):'')+box(470,y,22,72,C.grey)+'</g>'}
-  s+=hot('Add a rail',box(230,30,180,58,C.ink)+txt(320,69,'ADD RAIL',26,C.white));
-  return s+agent(330,465,1.6,C.purple,{up:n<4,look:1,m:n<4?'':'flat'})},
-})),
-
-/* where */ Object.assign({name:"where"},
-({
-  cap: 'Once there are guardrails, somebody is gonna have to decide where they go.',
-  hint: 'Tap the blueprint to move the rail.',
-}),
-({
-  bg: P.pink,
- draw(S){const k=S.n%3;let b=box(260,50,500,390,C.blue);for(let i=1;i<5;i++)b+=strip(260+i*100,56,260+i*100,434,2,C.sky);for(let i=1;i<4;i++)b+=strip(266,50+i*98,754,50+i*98,2,C.sky);
-  [[300,90,120,80],[470,110,150,70],[640,80,90,120],[310,250,100,130],[460,300,130,90],[630,280,100,110]].forEach(([x,y,w,hh])=>b+=box(x,y,w,hh,C.white));
-  b+=[strip(440,70,440,420,12,C.orange),strip(280,225,740,225,12,C.orange),strip(290,400,730,90,12,C.orange)][k];
-  return dev(130,465,1.6,DEVS[0],{m:'flat',look:1,up:true})+txt(205,150,'?',90,C.ink)+txt(80,120,'?',56,C.red)+hot('Move the guardrail',b)},
+ draw(S){const n=Math.min(S.n,4),safe=n===4;let s=box(40,150,150,86,C.orange)+txt(115,202,'app code',26,C.white);
+  if(safe)s+=`<g class="pop">`+box(56,96,118,52,C.pink)+box(82,52,70,42,C.yellow)+heart(117,34,.8,C.red)+'</g>';
+  ['tests','secrets','deploys'].forEach((t,i)=>s+=box(590,80+i*130,180,92,C.navy)+txt(680,136+i*130,t,28,C.white));
+  for(let i=0;i<=n;i++){const y=30+i*96;s+=`<g class="${i===n&&n?'pop':''}">`+(i?strip(491,y-30,491,y+14,10,C.red):'')+box(480,y,22,72,C.grey)+'</g>'}
+  s+=hot('Add a rail',box(230,36,190,62,C.red)+txt(325,78,'ADD RAIL',30,C.white));
+  return s+agent(350,472,1.8,C.purple,safe?{m:'happy',look:-1,hand2:[268,386]}:{m:n>2?'flat':'wow',look:1,hand:[422,382],hand2:[270,400]})+dev(130,474,1.35,DEVS[0],{m:safe?'happy':n?'flat':'worry',look:1})},
 })),
 
 /* the-line */ Object.assign({name:"the-line"},
 ({
-  cap: 'So they’re gonna draw a line, with the platform on one side and the application on the other.',
+  cap: 'Once there are guardrails, they’re gonna draw one line for everybody, with the application above and the platform below.',
   hint: 'Tap the Dev to draw the line.',
 }),
 ({
   bg: C.sky,
- draw(S){const on=S.n>0,B=[[C.orange,1],[C.blue,0],[C.pink,1],[C.navy,0],[C.yellow,1],[C.purple,0],[C.red,1],[C.teal,0]];let s='';
-  B.forEach(([c,app],i)=>{const x=on?240+Math.floor(i/2)*135:230+(i%4)*135+h(i,3,3)*20,y=on?(app?120:320):70+Math.floor(i/4)*170+h(i,8,2)*40+(i%2)*60;s+=box(x,y,110,80,c,on?'pop':'')});
-  if(on)s+=wavy(200,262,'draw')+mk(240,98,'application',30)+mk(240,452,'platform',30);
-  return s+hot('Draw the line',dev(100,465,1.35,DEVS[0],{m:on?'happy':'worry',look:1,up:true})+strip(150,318,166,286,9,C.red))},
-})),
-
-/* platform */ Object.assign({name:"platform"},
-({
-  cap: 'Below the line, the platform keeps everyone safe: deploys, secrets, health checks, and the metrics.',
-  hint: 'Tap the platform blocks.',
-}),
-({
-  bg: P.kraft,
- draw(S){const n=Math.min(S.n,4),N=['deploys','secrets','health checks','metrics'],Cc=[C.blue,C.purple,C.navy,C.teal];
-  let s=agent(150,172,1.1,C.orange,{up:true})+agent(340,172,1.1,C.red,{})+agent(530,172,1.1,C.green,{up:true})+box(215,108,70,60,C.pink)+box(405,98,80,70,C.orange)+box(615,104,90,65,C.yellow);
-  s+=wavy(10,196)+mk(590,58,'application',26)+mk(30,246,'platform',26);
-  let b='';for(let i=0;i<4;i++){const x=28+i*190,lit=i<n,c=i===n-1?'pop':'';b+=box(x,265,172,195,lit?Cc[i]:C.dgrey)+txt(x+86,442,N[i],i===2?20:22,C.white);
-   if(lit){if(i===0)b+=rocket(x+86,378,c);if(i===1)b+=`<g class="${c}">`+circ(x+58,340,24,C.yellow)+circ(x+58,340,9,Cc[1])+strip(x+78,340,x+132,340,10,C.yellow)+box(x+114,343,10,16,C.yellow)+'</g>';if(i===2)b+=heart(x+86,345,2.6,C.red,c);if(i===3)b+=metric(x+86,345,36,C.yellow,c)}}
-  return s+hot('Light up the platform',b)},
-})),
-
-/* application */ Object.assign({name:"application"},
-({
-  cap: 'Above the line, the agents can move as fast as they can code.',
-  hint: 'Tap the agents.',
-}),
-({
-  bg: P.mint,
- draw(S){const n=Math.min(S.n,5),dx=n*18;let s=box(-10,400,820,110,C.navy)+txt(400,464,'platform',30,C.white)+wavy(4,398);
-  for(let i=0;i<2+n*2;i++)s+=box(580+(i%3)*70,338-Math.floor(i/3)*62,62,56,MC[i%7],i>=n*2&&n?'pop':'');
-  for(let i=0;i<3+n*2;i++){const y=310+h(i,7,1)*80,x=14+Math.abs(h(i,2,9))*70;s+=strip(x,y,x+50+n*14,y,7,C.white)}
-  let a='';[[150,AC[1]],[270,AC[2]],[390,AC[3]]].forEach(([x,c])=>a+=agent(x+dx,396,1.25,c,{up:true,look:1}));
-  return s+hot('Go faster',a)},
-})),
-
-/* owns */ Object.assign({name:"owns"},
-({
-  cap: 'When the line is clear, every agent knows what it owns and what to ask for.',
-  hint: 'Tap the agent.',
-}),
-({
-  bg: C.lilac,
- draw(S){const ask=S.n%2===1;let s=box(-10,345,820,165,C.navy)+wavy(4,343)+box(90,255,130,86,C.orange)+txt(155,308,'mine',28,C.white)+box(560,372,160,84,C.white)+txt(640,422,'ask here',24,C.ink)+circ(745,414,13,ask?C.lime:C.dgrey);
-  if(!ask)s+=check(212,256,34,C.green,S.n?'pop':'');
-  return s+hot(ask?'Go back to your own work':'Ask the platform',ask?agent(520,341,1.5,C.teal,{up:true,look:1})+pr(588,175,70,'pop'):agent(300,341,1.5,C.teal,{look:-1}))},
+ draw(S){const on=S.n%2===1,B=[[C.orange,1],[C.blue,0],[C.pink,1],[C.navy,0],[C.yellow,1],[C.purple,0],[C.red,1],[C.teal,0]];let s='';
+  B.forEach(([c,app],i)=>{const x=on?270+Math.floor(i/2)*128:250+(i%4)*130+h(i,3,3)*20,y=on?(app?142:318):70+Math.floor(i/4)*190+h(i,8,2)*40+(i%2)*60;s+=box(x,y,106,78,c,on?'pop':'')});
+  if(on){s+=wavy(204,272,'draw')+mk(270,44,'application',34)+mk(270,456,'platform',34)
+    ;[334,462,590].forEach((x,i)=>s+=agent(x,141,.72,AC[[2,5,8][i]],{up:true,cls:'pop',look:[1,0,-1][i]}))}
+  const d={m:on?'happy':'worry',look:1,pose:'happy',hand:[190,290]};
+  return s+hot('Draw the line',dev(112,474,1.75,DEVS[0],d)+strip(184,304,204,266,11,C.red))+heldBy(112,474,1.75,DEVS[0],d)},
 })),
 
 /* yes-no */ Object.assign({name:"yes-no"},
 ({
-  cap: 'When the agents know that, the platform can say yes or no without a meeting.',
+  cap: 'When there’s a line, the platform is gonna say yes or no in seconds, without a meeting.',
   hint: 'Tap the agent. Every third request gets a no.',
 }),
 ({
   bg: C.sky,
- draw(S){const k=S.n,no=k>0&&k%3===0,yes=k>0&&!no;
-  let s=box(600,74,150,18,C.brown)+strip(625,92,620,134,8,C.brown)+strip(725,92,730,134,8,C.brown)+circ(612,52,15,C.grey)+circ(675,48,15,C.grey)+circ(738,52,15,C.grey)+strip(590,30,760,142,10,C.red)+strip(760,30,590,142,10,C.red);
-  s+=box(300,130,210,300,C.navy)+txt(405,178,'platform',26,C.white)+circ(355,238,30,yes?C.lime:C.dgrey)+circ(455,238,30,no?C.red:C.dgrey)+txt(355,304,'yes',26,C.white)+txt(455,304,'no',26,C.white)+box(340,345,130,16,C.ink);
-  if(yes)s+=pr(590,250,100,'pop',check(640,310,34,C.green));
-  if(no)s+=pr(160,160,90,'pop',strip(182,192,228,240,9,C.red)+strip(228,192,182,240,9,C.red));
-  return s+hot('Send a request',agent(150,465,1.5,C.teal,{up:true,look:1})+(no?'':pr(200,292,66)))},
+ draw(S){const k=S.n,no=k>0&&k%3===0,yes=k>0&&!no,A=['fix a typo','add a button','DELETE PROD'],now=A[(k+2)%3],nxt=A[k%3];
+  let s=box(606,74,150,18,C.brown)+strip(631,92,626,134,8,C.brown)+strip(731,92,736,134,8,C.brown)+circ(618,52,15,C.grey)+circ(681,48,15,C.grey)+circ(744,52,15,C.grey)+strip(596,30,766,142,10,C.red)+strip(766,30,596,142,10,C.red);
+  s+=box(345,120,210,315,C.navy)+txt(450,168,'platform',28,C.white)+circ(400,228,32,yes?C.lime:C.dgrey)+circ(500,228,32,no?C.red:C.dgrey)+txt(400,296,'yes',28,C.white)+txt(500,296,'no',28,C.white)+box(380,345,140,16,C.ink);
+  if(yes)s+=named(590,300,160,now,'pop')+check(730,296,34,C.green,'pop');
+  if(no)s+=`<g class="pop"><g transform="translate(165,110) rotate(-6)">`+box(0,0,170,64,C.white)+cutWords(85,40,now,25,0,'middle')+strip(14,10,156,54,8,C.red)+'</g></g>';
+  return s+hot('Send a request',agent(140,470,1.8,C.teal,{look:1,m:no?'worry':'happy',...(no?{}:{hand:[206,372]})})+(no?'':named(180,305,150,nxt)))},
 })),
 
 /* sleep */ Object.assign({name:"sleep"},
 ({
-  cap: 'Once the platform can say no on its own, the Dev can sleep through 3am.',
+  cap: 'Once the platform can say no on its own, the Dev is gonna sleep right through 3am.',
   hint: 'Tap the agent.',
 }),
 ({
   bg: C.navy,
   dark: true,
- draw(S){let s=circ(700,80,44,C.yellow)+circ(714,68,9,C.orange)+txt(30,72,'3:00 AM',42,C.lime,'start');
-  [[250,40],[330,270],[560,200],[40,200],[770,230],[470,90],[590,30]].forEach(([x,y])=>s+=circ(x,y,4,C.white));
-  s+=box(50,372,400,58,C.brown)+box(65,330,370,50,C.white)+box(76,300,96,38,C.sky)+face(130,288,27,C.orange,'sleep')+box(185,312,250,74,C.purple);
-  s+=txt(190,240,'z z z'+' z'.repeat(Math.min(S.n,4)),30,C.white,'start');
-  s+=poly([[650,300],[765,300],[765,388],[707,448],[650,388]],C.blue)+txt(707,356,'prod',28,C.white);
-  if(S.n)s+=`<g class="pop">`+circ(640,292,32,C.red)+txt(640,303,'NO',28,C.white)+'</g>';
-  return s+hot('Try something at 3am',agent(555,465,1.3,C.red,{up:true,look:1}))},
+ draw(S){const n=Math.min(S.n,4);let s=circ(700,80,44,C.yellow)+circ(714,68,9,C.orange)+txt(30,72,'3:00 AM',42,C.lime,'start');
+  [[250,40],[330,60],[560,200],[40,200],[770,230],[470,90],[590,30]].forEach(([x,y])=>s+=circ(x,y,4,C.white));
+  s+=box(30,372,400,58,C.brown)+box(45,330,370,50,C.white)+box(56,300,96,38,C.sky)+face(112,286,27,DEVS[0][0],'sleep')+box(165,312,250,74,C.purple);
+  s+=txt(170,238,'z z z'+' z'.repeat(n),30,C.white,'start');
+  s+=poly([[650,290],[770,290],[770,388],[710,452],[650,388]],C.blue)+txt(710,356,'prod',32,C.white);
+  if(n)s+=`<g class="pop">`+circ(640,286,38,C.red)+txt(640,299,'NO',34,C.white)+'</g>';
+  s+=hot('Try something at 3am',agent(545,468,1.6,C.red,{look:1,m:n?'worry':'happy',...(n?{}:{hand:[624,386]})}));
+  return s+(n>2?`<g class="pop">`+say(450,160,'OK. Morning it is.',{w:260,tx:535,ty:318})+'</g>':'')},
 })),
 
-/* idea */ Object.assign({name:"idea"},
+/* morning */ Object.assign({name:"morning"},
 ({
-  cap: 'When the Dev is rested, they’re gonna have a new idea.',
-  hint: 'Tap the thought bubble.',
+  cap: 'When they wake up, they’re gonna find the work done: small pull requests, each with its proof.',
+  hint: 'Tap the stack to read one.',
+}),
+({
+  bg: P.pink,
+  tap(S){S.n=S.n>=5?0:S.n+1},
+ draw(S){const n=Math.min(S.n,5),t=5+n;let s=box(40,36,190,170,C.white)+`<rect x="52" y="48" width="166" height="146" fill="${C.sky}"/>`+circ(135,146,44,C.yellow)+strip(135,44,135,200,9,C.white)+strip(46,120,224,120,9,C.white)+box(560,40,200,66,C.ink)+txt(660,90,'9:'+String(t).padStart(2,'0')+' AM',40,C.lime);
+  s+=box(300,400,470,24,C.brown)+strip(340,424,334,498,16,C.brown)+strip(730,424,736,498,16,C.brown);
+  let st='';for(let i=0;i<5-n;i++)st+=pr(480+h(i,2,1)*6,290-i*13,86);st+=n<5?'':circ(523,360,26,C.green)+check(521,358,28,C.white);
+  for(let i=0;i<n;i++)s+=`<g class="${i===n-1?'pop':''}">`+pr(620+h(i,4,1)*6,290-i*13,86)+check(662,334-i*13,30,C.green)+'</g>';
+  s+=hot('Read a pull request',st);
+  const d={m:n===5?'wow':'happy',look:1,pose:'happy',hand:[334,352]};
+  return s+dev(250,476,1.8,DEVS[0],d)+mug(322,326)+heldBy(250,476,1.8,DEVS[0],d)+agent(100,476,1.15,C.teal,{up:n===5,up2:n===5,look:1})+(n===5?`<g class="pop">`+say(400,170,'And it’s still warm!',{tx:282,ty:250})+'</g>':'')},
+})),
+
+/* chores */ Object.assign({name:"chores"},
+({
+  cap: 'After a morning like that, they’re gonna hand over the chores nobody ever gets to.',
+  hint: 'Tap the list.',
+}),
+({
+  bg: P.mint,
+  tap(S){S.n=S.n>=5?0:S.n+1},
+ draw(S){const n=Math.min(S.n,5),T=['the flaky test','the old library','docs from 2019','all the warnings','that one TODO'];let l=box(290,30,320,330,C.white)+box(400,18,100,28,C.brown)+cutWords(450,84,'someday',38,-2,'middle');
+  T.forEach((t,i)=>{const y=134+i*48;l+=cutWords(345,y,t,31,0)+box(310,y-20,20,20,i<n?C.lime:C.grey);if(i<n)l+=cutPen([[340,y-8],[420,y-12],[500,y-7],[565,y-11]],4,i+1)+check(322,y-12,24,C.green,i===n-1?'pop':'')});
+  let s=hot('Do a chore',l);
+  if(n<3)s+=`<g opacity="${.9-n*.3}">`+[[290,30,390,60],[290,30,375,110],[290,30,320,140]].map(([a,b,c,d])=>`<path d="M${a},${b}L${c},${d}" stroke="${C.dgrey}" stroke-width="1.6"/>`).join('')+`<path d="M335,44Q330,66 324,66Q312,76 300,84M368,54Q352,84 347,84Q330,96 308,110" fill="none" stroke="${C.dgrey}" stroke-width="1.6"/>`+'</g>';
+  s+=dev(130,474,1.8,DEVS[0],{m:n===5?'wow':'happy',look:1});
+  [340,460,580].forEach((x,i)=>s+=agent(x,478,1,AC[[2,3,4][i]],{up:(n+i)%2===1,up2:(n+i)%2===0&&n>0,look:n%2?1:-1}));
+  return s+strip(690,478,700,320,8,C.brown)+poly([[672,434],[712,436],[728,482],[658,482]],C.yellow)+agent(745,478,1.2,C.purple,{hand2:[697,400],look:-1,m:n===5?'happy':'flat'})},
+})),
+
+/* three-ways */ Object.assign({name:"three-ways"},
+({
+  cap: 'Once the chores are done, they’re gonna want to try an idea three ways, and keep the one that works.',
+  hint: 'Tap an easel.',
 }),
 ({
   bg: C.sky,
- draw(S){const on=S.n>0;let b=bubble(570,185,185,125,330,310);
-  if(on)for(let i=0;i<7;i++){const a=3.5+i*.4;b+=poly([[570+Math.cos(a-.09)*64,160+Math.sin(a-.09)*64],[570+Math.cos(a)*92,160+Math.sin(a)*92],[570+Math.cos(a+.09)*64,160+Math.sin(a+.09)*64]],C.orange,'pop')}
-  b+=box(548,206,44,32,C.dgrey)+circ(570,160,52,on?C.yellow:C.grey);
-  return sun(110,90)+dev(230,465,1.9,DEVS[0],{m:on?'wow':'happy',look:1,up:on,up2:true})+hot('Have an idea',b)},
+  tap(S){S.n=S.n>=4?0:S.n+1},
+ draw(S){const n=Math.min(S.n,4),pick=n===4,X=[300,470,640],art=[(x)=>box(x-44,190,88,44,C.red)+txt(x,222,'BUY',28,C.white),x=>circ(x,206,40,C.purple)+txt(x,218,'buy?',28,C.white),x=>poly([[x-48,238],[x-30,166],[x+12,190],[x+46,158],[x+44,236]],C.orange)+txt(x,222,'b u y',24,C.white)];
+  let e='';X.forEach((x,i)=>{const gone=pick&&i!==0;e+=strip(x-12,260,x-48,420,8,C.brown)+strip(x+12,260,x+48,420,8,C.brown);
+    if(!gone){e+=box(x-68,120,136,152,C.white);if(n>i)e+=`<g class="${n===i+1?'pop':''}">${art[i](x)}</g>`;else e+=txt(x,220,'?',70,C.grey)}
+    if(pick&&i===0)e+=heart(x+52,120,1.5,C.red,'pop')+check(x-48,132,38,C.green,'pop')});
+  let s=hot('Try it another way',e);
+  if(pick)s+=`<g class="pop">`+box(600,300,82,92,C.white)+`<g transform="translate(700,290) rotate(16)">`+box(0,0,80,92,C.white)+'</g></g>'+poly([[580,368],[780,368],[764,484],[598,484]],C.dgrey)+box(570,352,220,20,C.dgrey);
+  X.forEach((x,i)=>{if(!pick||i===0)s+=agent(x,480,1.1,AC[[2,1,7][i]],{m:pick?'wow':n>i?'happy':'flat',up:n===i+1,look:0})});
+  if(pick)s+=agent(400,480,1.1,AC[1],{up:true,look:-1})+agent(500,480,1.1,AC[7],{up2:true,look:-1});
+  return s+dev(120,474,1.8,DEVS[0],{m:pick?'happy':'flat',look:1,pose:'happy',...(pick?{hand:[204,320]}:{})})},
+})),
+
+/* everyone */ Object.assign({name:"everyone"},
+({
+  cap: 'When an idea only takes an afternoon, everybody’s gonna want to try one, and the same checks keep them all safe.',
+  hint: 'Tap the gate to let the next one through.',
+}),
+({
+  bg: P.kraft,
+  tap(S){S.n=S.n>=3?0:S.n+1},
+ draw(S){const n=Math.min(S.n,3),Q=[[110,'Bigger text?','the designer',1],[275,'Fix that typo!','support',2],[440,'Skip the tests?','the boss',3]];let s='';
+  Q.forEach(([x,t,w,d],i)=>{const on=n===i+1,bad=i===2;s+=dev(x,438,1.4,DEVS[d],{m:bad&&n===3?'worry':n>i?'happy':'flat',look:1,pose:on&&bad?'worry':'happy'})+agent(x+64,438,.85,AC[[1,4,3][i]],{up:on&&!bad,look:1,m:on&&bad?'flat':'happy'})+cutWords(x+18,470,w,25,-1,'middle');
+   if(on)s+=`<g class="pop">`+say(clamp(x+50,190,415),128,t,{tx:x+4,ty:232,size:24,w:220})+'</g>'});
+  const no=n===3;
+  return s+hot('Let the next one through',box(580,190,28,252,C.purple)+box(722,190,28,252,C.purple)+box(562,144,206,54,C.purple)+txt(665,181,'checks',30,C.white)+circ(665,236,24,n?(no?C.red:C.lime):C.dgrey)
+    +(n?(no?`<g class="pop">`+txt(665,362,'NO',66,C.red)+'</g>':pr(622,296,86,'pop',check(664,346,36,C.green))):txt(665,366,'?',66,C.ink)))},
+})),
+
+/* fast */ Object.assign({name:"fast"},
+({
+  cap: 'With everybody safe, they’re gonna move as fast as they can think.',
+  hint: 'Tap “again” to run it back.',
+}),
+({
+  bg: C.sky,
+  play(){
+    const G=stageGrid({horizon:210,front:462}),d=G.puppet(DEVS[0],{x:-3,z:.4,s:1.45,look:1,m:'wow'}),a=G.puppet(C.teal,{x:-5,z:3.2,s:1.5,look:1}),b=G.puppet(C.orange,{x:-7,z:.2,s:1.5,look:1}),c=G.puppet(C.purple,{x:-9,z:2.2,s:1.4,look:1});
+    const hurdle=(x,t)=>G.prop(x,4.2,()=>box(-78,-226,20,226,C.purple)+box(58,-226,20,226,C.purple)+box(-92,-276,184,60,C.purple)+txt(0,-234,t,38,C.white)+circ(0,-198,12,C.lime));
+    const crate=x=>G.prop(x,1.6,()=>box(-46,-56,92,56,C.kraft)+strip(0,-56,0,0,10,C.brown));
+    d.run(6.2).jump(9.4).run(12.2).look(-1).mood('happy').pose('cheer',1.4);
+    a.wait(.3).run(6.4).jump(9.6).run(15.4).look(-1).pose('cheer',1);
+    b.wait(.5).run(5.8).jump(9).run(9.2).mood('wow').pose('cheer',1);
+    c.wait(.9).run(5.4).jump(9).walk(5.6).look(1).mood('wow').pose('cheer',1).say('Again!');
+    return G.cast(hurdle(1.6,'tests'),hurdle(6.6,'types'),hurdle(16,'ship!'),crate(7.8),d,a,b,c)},
+  draw(S){return circ(150,84,58,C.white,25)+circ(206,98,42,C.white,20)+circ(560,64,54,C.white,22)+poly([[-5,212],[180,196],[420,208],[640,194],[805,206],[805,505],[-5,505]],'#b9d3a0')+hot('Run it again',box(678,18,104,42,'#e8b200')+cutWords(730,47,'again',27,-2,'middle'))},
+})),
+
+/* decide */ Object.assign({name:"decide"},
+({
+  cap: 'If they move that fast, they’re gonna have time for the hard part: talking to people, and deciding what to build.',
+  hint: 'Tap the Dev.',
+}),
+({
+  bg: P.teal,
+  tap(S){S.n=S.n>=3?0:S.n+1},
+ draw(S){const n=Math.min(S.n,3),idea=n===3;let s=poly([[-5,420],[300,410],[805,424],[805,505],[-5,505]],C.lime);
+  s+=dev(560,474,1.8,DEVS[6],{m:idea?'wow':n===1?'worry':'happy',pose:n===1?'happy':undefined,look:-1});
+  [[690,.85,4],[752,.75,1]].forEach(([x,k,c])=>s+=agent(x,470,k*1.1,AC[c],{m:'sleep'}));s+=txt(716,352,'z z',26,C.ink,'start');
+  s+=hot('Listen, then think',dev(230,474,1.9,DEVS[0],{m:idea?'wow':n===1?'flat':'happy',pose:'happy',look:1,...(idea?{hand:[306,300]}:n===2?{hand:[296,372]}:{})}));
+  if(n===1)s+=`<g class="pop">`+say(480,130,'My grandma can’t find the button.',{tx:552,ty:262,w:230,size:26})+'</g>';
+  if(n===2)s+=`<g class="pop">`+say(330,120,'Where does she look first?',{tx:246,ty:242,w:210,size:26})+'</g>';
+  if(idea)s+=bubble(400,130,160,108,260,262)+bulb(400,116,true);
+  return s},
 })),
 
 /* another-agent */ Object.assign({name:"another-agent"},
 ({
-  cap: 'And if the Dev has a new idea, they’re gonna want another agent. And then…',
+  cap: 'And once they know what to build, you’re gonna need to give them another agent. And then…',
   hint: 'Give the Dev another agent.',
 }),
 ({
-  bg: P.teal,
-  tap: ()=>go(1,1),
- draw(){let s=dev(180,465,1.8,DEVS[0],{m:'wow',look:1,up:true});[[330,472],[402,476],[474,470],[366,402],[440,400]].forEach(([x,y],i)=>s+=agent(x,y,.8,AC[i+1]));
-  return s+arm(270)+hot('Give the Dev another agent',agent(545,248,1.05,C.orange,{up:true}))},
+  bg: C.lilac,
+  tap: ()=>go(SC.length,1),
+ draw(){let s=bubble(250,124,150,112,190,262)+bulb(250,106,true)+dev(180,474,1.9,DEVS[0],{m:'wow',look:1});
+  [[330,470],[408,476],[486,470]].forEach(([x,y],i)=>s+=agent(x,y,1,AC[i+1],{up:i!==1,up2:i===1,look:1,m:i===1?'wow':'happy'}));
+  return s+arm(330)+hot('Give the Dev another agent',agent(575,312,1.3,C.orange,{up2:true,look:-1}))},
 }))
 ];
 

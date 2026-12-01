@@ -1,4 +1,4 @@
 ({
-  cap: 'So they’re gonna draw a line, with the platform on one side and the application on the other.',
+  cap: 'Once there are guardrails, they’re gonna draw one line for everybody, with the application above and the platform below.',
   hint: 'Tap the Dev to draw the line.',
 })

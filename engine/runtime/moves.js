@@ -1,7 +1,7 @@
 /* ---------- moves: scripts for puppets on a 3D grid ----------
    The stage is a grid: x runs across (0 to 16 at the front), y runs up from the ground, z runs away from the reader.
    z=0 is the primary depth, where a square is 50 stage units; further squares shrink toward the horizon.
-     const G=stageGrid({horizon:230}), box=G.prop(8,0,()=>...), a=G.puppet(DEVS[0],{x:8,z:30});
+     const G=stageGrid({horizon:230}), box=G.prop(8,0,()=>...), a=G.puppet(DEVS[0],{x:8,z:30});   // a Dev, or a colour for an agent: G.puppet(C.teal,{...})
      a.run(5,0).wait(1).jump(8,2).say('Ship it!');
      return G.cast(a,box)                                    // a scene's play(S); drawn far to near
    Each call adds a clip to the puppet's own timeline and returns the puppet. Nothing plays: a.at(t) is the puppet's
@@ -66,18 +66,18 @@ function movePose(name,look){if(!MOVE_POSES[name])throw new Error('no pose '+nam
   return look<0?{...p,lean:-p.lean,tilt:-p.tilt,hand:x(p.hand2),hand2:x(p.hand),foot:x(p.foot2),foot2:x(p.foot)}:p}
 function puppet(who,o,G){
   let clips=[],end=0,last={...MOVE_REST,x:o.x||0,y:o.y||0,z:o.z||0,look:o.look||0,back:false,m:o.m||'happy',said:null,mouth:null};
-  const s=o.s||1.6;
+  const s=o.s||1.6,bot=typeof who==='string',j=bot?.8:1;   // an agent is shorter: its joints and strides are too
   /* f(u,t,from) gives what changes; the joints it names blend in over the first moments, the rest hold */
   const add=(dur,f,finish)=>{const from=last,at=t=>{const u=dur?clamp(t/dur,0,1):1,n=f(u,t,from),st={...from,said:null,mouth:null,...n},k=moveEase(clamp(t/.16,0,1));
       for(const j of MOVE_JOINTS)if(!n.snap)st[j]=moveMix(from[j],st[j],dur>.16?k:1);return st};
     clips.push({t0:end,dur,at});end+=dur;last={...at(dur),said:null,mouth:null,...(finish||{})};delete last.snap;return me};
   /* across the stage a puppet faces where it goes; toward the reader it faces front, away it shows its back */
-  const go=(gait,x,z)=>{const M=MOVE_GAITS[gait],x0=last.x,y0=last.y,z0=last.z,z1=z===undefined?z0:z,dx=x-x0,dz=z1-z0,dist=Math.hypot(dx,dz)*GRID,n=Math.max(1,Math.round(dist/(M.stride*s)));
+  const go=(gait,x,z)=>{const M=MOVE_GAITS[gait],x0=last.x,y0=last.y,z0=last.z,z1=z===undefined?z0:z,dx=x-x0,dz=z1-z0,dist=Math.hypot(dx,dz)*GRID,n=Math.max(1,Math.round(dist/(M.stride*s*j)));
     if(dist<1)return me;
     const deep=Math.abs(dz)>Math.abs(dx)*1.2,d=deep?0:Math.sign(dx),face={look:d,back:deep&&dz>0};
-    return add(dist/(M.speed*s),u=>{const g=moveStride(u*n,d,M);return {...MOVE_REST,...g,x:x0+dx*u,z:z0+dz*u,y:y0-g.y*s/GRID,...face}},{...MOVE_REST,x,z:z1,y:y0,...face})};
+    return add(dist/(M.speed*s),u=>{const g=moveStride(u*n,d,M);return {...MOVE_REST,...g,x:x0+dx*u,z:z0+dz*u,y:y0-g.y*s*j/GRID,...face}},{...MOVE_REST,x,z:z1,y:y0,...face})};
   const ease=(dur,joints,extra={})=>add(dur,(u,t,from)=>{const e=moveSnap(clamp(t/.4,0,1)),n={...extra,snap:true};for(const j of MOVE_JOINTS)if(j in joints)n[j]=moveMix(from[j],joints[j],e);return n});
-  const local=(X,Y)=>[(X-last.x)*GRID/s,-(Y-last.y)*GRID/s];
+  const local=(X,Y)=>[(X-last.x)*GRID/s/j,-(Y-last.y)*GRID/s/j];
   const me={
     walk:(x,z)=>go('walk',x,z),run:(x,z)=>go('run',x,z),
     wait:(sec=1)=>add(sec,()=>({})),
@@ -96,9 +96,9 @@ function puppet(who,o,G){
     get end(){return end},
     at(t){if(!clips.length||t<=0)return clips.length?clips[0].at(0):last;for(const c of clips)if(t<c.t0+c.dur)return c.at(t-c.t0);return last},
     z:t=>me.at(t).z,
-    draw(t){const a=me.at(t),[gx,gy]=G.at(a.x,a.y,a.z),q=s*G.k(a.z),P=([x,y])=>[gx+x*q,gy+y*q];
-      const g=dev(gx,gy+a.dy*q,q,who,{m:a.m,look:a.look,back:a.back,pose:'happy',turn:a.turn,gait:a.gait,lean:a.lean,tilt:a.tilt,hand:P([a.hand[0],a.hand[1]+a.dy]),hand2:P([a.hand2[0],a.hand2[1]+a.dy]),foot:P(a.foot),foot2:P(a.foot2),...(o.wear?{wear:o.wear}:{}),...(a.mouth?{face:a.mouth}:{})});
-      return g+(a.said?say(clamp(gx-(a.look<0?-1:1)*64,130,670),Math.max(46,gy-196*q),a.said,{tx:gx,ty:gy-146*q}):'')},
+    draw(t){const a=me.at(t),[gx,gy]=G.at(a.x,a.y,a.z),q=s*G.k(a.z),P=([x,y])=>[gx+x*q*j,gy+y*q*j];
+      const g=(bot?agent:dev)(gx,gy+a.dy*q*j,q,who,{m:a.m,look:a.look,back:a.back,pose:'happy',turn:a.turn,gait:a.gait,lean:a.lean,tilt:a.tilt,hand:P([a.hand[0],a.hand[1]+a.dy]),hand2:P([a.hand2[0],a.hand2[1]+a.dy]),foot:P(a.foot),foot2:P(a.foot2),...(o.wear?{wear:o.wear}:{}),...(a.mouth?{face:a.mouth}:{})});
+      return g+(a.said?say(clamp(gx-(a.look<0?-1:1)*64,130,670),Math.max(46,gy-196*q*j),a.said,{tx:gx,ty:gy-146*q*j}):'')},
   };
   const last0=t=>Math.sin(Math.floor(t*5)*2.1)*2.5;
   return me}

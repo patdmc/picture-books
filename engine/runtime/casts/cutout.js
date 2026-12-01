@@ -120,6 +120,16 @@ CASTS.cutout={
     g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+(o.back?(cut==='none'?'':poly(CUT_HEAD.map(([x,y])=>[x*1.04,y]),hair)):cutFace(lk*(tn?4.5:2),-114,17.5,F,skin,G))+cutHair(cut,hair,'front')));
     if(over)g+=arm(-fd);
     return open+g+arm(fd)+'</g>'},
+  /* the agent: the paper robot with the Dev's face and joints. Same options as dev: m, look, hand, hand2, foot, foot2, lean, tilt, face, turn, back, up, up2 */
+  agent(x,y,s,col,o={}){const mood=CUT_FACES[o.m]?o.m:'happy',lk=o.look||0,fd=lk<0?-1:1,F={...CUT_FACES[mood],px:lk,...(o.face||{})},tn=o.turn||0,own=p=>[(p[0]-x)/s,(p[1]-y)/s];
+    const q={happy:[0,0,36,-30],flat:[0,5,32,-27],worry:[-3,-4,27,-84],wow:[-3,-3,44,-78],sleep:[2,10,29,-25]}[o.hand||o.hand2||o.up||o.up2?'happy':mood];
+    const lean=o.lean!==undefined?o.lean:q[0]*fd,tilt=o.tilt!==undefined?o.tilt:q[1]*fd,A=lean*Math.PI/180,R=([a,b])=>[a*Math.cos(A)-(b+18)*Math.sin(A),-18+a*Math.sin(A)+(b+18)*Math.cos(A)];
+    const metal='#5d626b',hr=o.hand?own(o.hand):o.up?[40,-80]:[q[2],q[3]],hl=o.hand2?own(o.hand2):o.up2?[-40,-80]:[-q[2],q[3]];
+    const arm=e=>cutSheet(cutLimb(R([e*(tn?5:20),-53]),e>0?hr:hl,8,8,24,36,tn?-tn:e,metal,(a,b)=>circ(b[0],b[1],5.5,metal)));
+    const leg=e=>{const p=e>0?(o.foot?own(o.foot):[11,0]):(o.foot2?own(o.foot2):[-11,0]),d=tn||e,hx=tn?e*3:e*10;return cutLimb([hx,-20],[p[0],p[1]-5],9,9,15,32,d,metal,(a,b)=>poly([[b[0]-d*6,b[1]-3],[b[0]+d*6,b[1]-3],[b[0]+d*9,b[1]+5],[b[0]-d*6,b[1]+5]],metal))};
+    const w=tn?17:23,[nx,ny]=R([0,-62]);
+    return `<g transform="translate(${x},${y}) scale(${s})" ${o.cls?`class="${o.cls}"`:''}>`+arm(-fd)+cutSheet(leg(-fd)+leg(fd))+poly([[-w+1,-60],[w,-61],[w+2,-16],[-w-1,-17]].map(R),col)+(o.back?'':poly([[-11,-50],[11,-51],[11,-37],[-10,-36]].map(R),C.white))
+      +`<g transform="translate(${f(nx)},${f(ny+62)}) rotate(${f(tilt)} 0 -62)">`+strip(0,-93,1,-107,3,metal)+circ(1,-110,5,C.red)+poly([[-21,-94],[20,-95],[22,-63],[-20,-62]],'#c6ccd4')+(o.back?'':cutFace(lk*(tn?4:2),-79,19,F,'#c6ccd4',(k,l,i)=>i))+'</g>'+arm(fd)+'</g>'},
 };
 
 /* ---- posing by hand, and designing a Dev ---- */
