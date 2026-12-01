@@ -1,0 +1,4 @@
+({
+  bg: P.pink,
+ draw(S){const n=Math.min(S.n,3);let s=card(24,20,'Carthage, 149 BC',['Short of rope, the women of Carthage','gave their hair for the catapults.'])+land(C.kraft);[0,1,2].forEach(i=>s+=dev(110+i*120,478,1.4,DEVS[[6,0,3][i]],{m:i<n?'wow':'happy',look:1,wear:i<n?{cut:'short'}:{cut:['wavy','long','wavy'][i]}}));s+=box(500,300,230,30,WOOD)+box(500,430,230,26,WOOD)+box(512,326,24,106,WOOD2)+box(694,326,24,106,WOOD2);for(let i=0;i<n;i++)for(let j=0;j<3;j++)s+=strip(566+i*36+j*8,326,586+i*36-j*8+12,432,7,[CUT_DEVS[6].hair,CUT_DEVS[0].hair,'#2a2320'][i],i===n-1?'pop':'');s+=hot('Snip',poly([[450,150],[560,200],[452,166]],C.grey)+poly([[450,230],[560,190],[452,214]],C.grey)+circ(436,146,20,C.red)+circ(436,146,10,P.pink)+circ(436,234,20,C.red)+circ(436,234,10,P.pink));return s+(n===3?txt(615,270,'boing!',42,C.red,'middle','pop'):'')},
+})

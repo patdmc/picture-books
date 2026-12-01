@@ -65,6 +65,7 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 .layer.d2{filter:drop-shadow(1px 3px 3px rgba(0,0,0,.26))}
 .layer.d3{filter:drop-shadow(2px 5px 4px rgba(0,0,0,.32))}
 .grab{cursor:grab !important}
+#actors{pointer-events:none}
 /* image casts: a photo carries its own shading, so only a soft cast shadow */
 .pc.sprite{filter:drop-shadow(2px 4px 4px rgba(0,0,0,.22)); stroke:none}
 .shadow{filter:none; opacity:.16}
@@ -116,6 +117,11 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 /* embroidery: satin-stitch fills (shapes.js), a backstitched outline, a little puff off the linen */
 .pc.st-embroidery{filter:drop-shadow(0 1px .6px rgba(0,0,0,.35)); stroke:rgba(0,0,0,.42); stroke-width:1.5; stroke-dasharray:5 2.4; stroke-linecap:round; vector-effect:non-scaling-stroke}
 .t.st-embroidery{font-family:'Fredoka',sans-serif; font-weight:600; paint-order:stroke; stroke:rgba(0,0,0,.25); stroke-width:.6px; stroke-dasharray:3 1.5}
+
+/* bibliography */
+#sources{margin:10px auto 8px; padding:0 8px 0 30px; max-width:640px; font-size:.92rem; line-height:1.45; text-align:left}
+#sources li{margin:0 0 7px}
+#sources a{color:inherit; text-underline-offset:2px; overflow-wrap:anywhere}
 
 /* cheat sheet: real commands, click to copy */
 #snips{list-style:none; margin:10px auto 6px; padding:0; max-width:640px; display:grid; gap:10px}

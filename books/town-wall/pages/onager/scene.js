@@ -1,0 +1,4 @@
+({
+  bg: P.mint,
+ draw(S){const on=S.n%2;let s=card(24,20,'Rome, 300s AD',['They called it the onager:','the wild donkey, because it kicked.'])+land()+wall(700,446,110,130);const dk=(x,y)=>[[-34,0],[-22,0],[24,on?-54:0],[36,on?-44:0]].map(([a,b],i)=>i>1&&on?strip(x+20,y-44,x+70+(i-2)*8,y-70+(i-2)*14,9,C.grey):strip(x+a,y-34,x+a,y+b,9,C.grey)).join('')+poly([[x-48,y-70],[x+34,y-74],[x+42,y-42],[x-44,y-34]],C.grey)+poly([[x-44,y-72],[x-76,y-96],[x-90,y-70],[x-50,y-48]],C.grey)+poly([[x-72,y-92],[x-82,y-124],[x-62,y-96]],C.grey)+circ(x-72,y-82,3,C.ink);s+=dk(150,470);let m=box(330,402,220,34,WOOD)+wheel(360,444,22)+wheel(520,444,22)+strip(470,404,500,316,14,WOOD2)+(on?strip(400,406,464,270,15,WOOD):strip(400,406,306,366,15,WOOD)+circ(304,356,20,STONE2));s+=hot('Let go',m);if(on)s+=arc(464,264,730,300,110)+circ(734,296,20,STONE2,20,'pop')+txt(560,190,'HEE-HAW!',42,C.red,'middle','pop');return s+dev(250,478,1.05,DEVS[4],{m:on?'wow':'happy',look:1})},
+})

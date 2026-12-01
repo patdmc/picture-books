@@ -10,6 +10,9 @@
      face          {px,py: gaze -1..1, lid: 0..1 shut, smile: -1..1, open: 0..1, wide: .5..1.5}
      wear          {skin,top,jeans,shoe,hair,cut}: any of them, over the Dev's own. cut is a CUT_CUTS name
      grab          true makes the parts draggable: data-drag is hand, hand2, foot, foot2, body, head, eyes or mouth
+     turn          -1 or 1: turned side on, for walking and running. Hips and shoulders narrow, knees and shoes go that way
+     gait          true: legs seen from the front, lifted by shortening and not by splaying the knees
+     back          true shows the back of the head
      only:'near'   just the near arm, to lay over something held. Guard with CAST==='cutout'.
    A limb is straight until its end comes close, then it bends. up and up2 keep the hand where the paper cast has it. */
 const CUT_CUTS=['long','bob','wavy','curls','pony','bun','short','none'];
@@ -98,22 +101,23 @@ CASTS.cutout={
     const F={...CUT_FACES[mood],px:lk,...(o.face||{})},lean=(o.lean!==undefined?o.lean:pose.lean*fd),tilt=(o.tilt!==undefined?o.tilt:pose.tilt*fd);
     const G=(key,label,inner)=>o.grab?`<g class="grab" data-drag="${key}" data-tap="${key}" tabindex="0" role="button" aria-label="${label}">${inner}</g>`:inner;G.on=o.grab;
     const own=p=>[(p[0]-x)/s,(p[1]-y)/s],A=lean*Math.PI/180,R=([px,py])=>[px*Math.cos(A)-(py+52)*Math.sin(A),-52+px*Math.sin(A)+(py+52)*Math.cos(A)];
+    const tn=o.turn||0,nw=tn?.76:1,hx=tn?4:9.5;
     const hr=o.hand?own(o.hand):o.up?[40,-114]:rest.r,hl=o.hand2?own(o.hand2):o.up2?[-40,-114]:rest.l;
     const back=(a,t)=>{const d=Math.hypot(t[0]-a[0],t[1]-a[1])||1,m=Math.max(0,1-5/d);return [a[0]+(t[0]-a[0])*m,a[1]+(t[1]-a[1])*m]};   // the cuff stops short: the palm lands on the spot
-    const arm=side=>{const a=R([side*15,-91]),to=side>0?hr:hl;return G(side>0?'hand':'hand2',side>0?'Move the right arm':'Move the left arm',cutSheet(cutLimb(a,back(a,to),12,11,30,46,side,top,(p,q)=>cutHand(p,q,side,skin))))};
+    const arm=side=>{const a=R([side*(tn?6:15),-91]),to=side>0?hr:hl;return G(side>0?'hand':'hand2',side>0?'Move the right arm':'Move the left arm',cutSheet(cutLimb(a,back(a,to),12,11,30,46,tn?-tn:side,top,(p,q)=>cutHand(p,q,side,skin))))};
     const open=`<g transform="translate(${x},${y}) scale(${s})" ${o.cls?`class="${o.cls}"`:''}>`;
     if(o.only==='near')return open+arm(fd)+'</g>';
     // trousers: one sheet. With both feet planted they are a single inverted V, cut level at the ground.
-    const fr=o.foot?own(o.foot):[pose.feet[0],0],fl=o.foot2?own(o.foot2):[pose.feet[1],0],planted=p=>p[1]>-2.5&&Math.abs(p[0])<32;
+    const fr=o.foot?own(o.foot):[pose.feet[0],0],fl=o.foot2?own(o.foot2):[pose.feet[1],0],planted=p=>!tn&&!o.gait&&p[1]>-2.5&&Math.abs(p[0])<32;
     const leg=(side,p)=>planted(p)?cutFoot([p[0],-40],[p[0],p[1]-4.5],side,shoe)+poly([[side*18,-58],[p[0]+side*8,-4.5],[p[0]-side*8,-4],[side*.5,-40],[-side,-58]],jeans)
-      :strip(side*9.5,-57,side*9.5,-50,17,jeans)+circ(side*9.5,-50,8.5,jeans)+cutLimb([side*9.5,-50],[p[0],p[1]-4.5],17,16,40,54,side,jeans,(u,v)=>cutFoot(u,v,side,shoe));
+      :strip(side*hx,-57,side*hx,-50,17,jeans)+circ(side*hx,-50,8.5,jeans)+cutLimb([side*hx,-50],[p[0],p[1]-4.5],17,16,o.gait&&!tn?0:tn?43:40,54,tn||side,jeans,(u,v)=>cutFoot(u,v,tn||side,shoe));
     const [nx,ny]=R([0,-98]),H=inner=>`<g transform="translate(${f(nx)},${f(ny+98)}) rotate(${f(tilt)} 0 -98)">${inner}</g>`;
     let g=H(cutHair(cut,hair,'back'));
     const toFar=fd>0?hl:hr,over=toFar[1]<-99&&Math.abs(toFar[0])<26;
     if(!over)g+=arm(-fd);
-    g+=cutSheet(poly([[-18,-60],[18,-60],[18,-50],[0,-38],[-18,-50]],jeans)+G('foot2','Move the left leg',leg(-1,fl))+G('foot','Move the right leg',leg(1,fr)));
-    g+=G('body','Lean the body',poly([R([-11,-100]),R([11,-100]),R([20,-96]),R([21,-74]),R([22,-51]),...cutTear(R([22,-50]),R([-21,-51]),11,1.5,k+3),R([-21,-51]),R([-20,-75]),R([-19,-96])],top));
-    g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+cutFace(lk*2,-114,17.5,F,skin,G)+cutHair(cut,hair,'front')));
+    g+=cutSheet(poly([[-18*nw,-60],[18*nw,-60],[18*nw,-50],[0,tn?-44:-38],[-18*nw,-50]],jeans)+[-fd,fd].map(e=>e<0?G('foot2','Move the left leg',leg(-1,fl)):G('foot','Move the right leg',leg(1,fr))).join(''));
+    g+=G('body','Lean the body',poly([R([-11*nw,-100]),R([11*nw,-100]),R([20*nw,-96]),R([21*nw,-74]),R([22*nw,-51]),...cutTear(R([22*nw,-50]),R([-21*nw,-51]),11,1.5,k+3),R([-21*nw,-51]),R([-20*nw,-75]),R([-19*nw,-96])],top));
+    g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+(o.back?(cut==='none'?'':poly(CUT_HEAD.map(([x,y])=>[x*1.04,y]),hair)):cutFace(lk*(tn?4.5:2),-114,17.5,F,skin,G))+cutHair(cut,hair,'front')));
     if(over)g+=arm(-fd);
     return open+g+arm(fd)+'</g>'},
 };

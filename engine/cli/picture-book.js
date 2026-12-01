@@ -62,7 +62,7 @@ function copyRenders(b, dest) {
 }
 // The runtime's scripts, in load order. They share one global scope with the book's helpers and data, so a name
 // declared twice silently takes the later one (globalClashes finds that).
-const RUNTIME = ['shapes.js', 'cast.js', 'scenery.js', 'diorama.js', 'sky.js', 'world.js'];
+const RUNTIME = ['shapes.js', 'cast.js', 'scenery.js', 'diorama.js', 'sky.js', 'world.js', 'moves.js'];
 // Top-level names declared by more than one source: [{name, where: [label...]}]. A `function` redeclared in a later
 // script replaces the earlier one without an error, which is how two different cloud() helpers once broke pages.
 function globalClashes(sources) {
@@ -122,7 +122,7 @@ SC.forEach((sc,i)=>{const at='page '+i+' ('+sc.name+')';__setAt(at);
   if(/\\u2014/.test(sc.cap||''))__out.push('WARN '+at+': em dash in the caption');
   let tappable=false;
   for(const style of STYLES)for(const cast of Object.keys(CASTS)){STYLE=style;useCast(cast);
-    for(const n of [0,1,2,3,4,5,7,9,12,30]){S={n};const s=sc.draw(S);
+    for(const n of [0,1,2,3,4,5,7,9,12,30]){S={n};const s=sc.draw(S)+(sc.play?sc.play(S).draw(n*.37):'');
       if(/NaN|undefined/.test(s))throw new Error(at+' in '+style+' with the '+cast+' cast at '+n+' taps: '+s.match(/.{0,60}(NaN|undefined).{0,20}/)[0]);
       if(/data-tap/.test(s))tappable=true;}}
   STYLE='paper';useCast('paper');
@@ -183,7 +183,7 @@ function contactHtml(slug, taps = 9, sprites = 'site') {
 document.querySelector('.desk').style.cssText='position:absolute;left:-10000px;top:0';
 const g=document.createElement('div');g.className='contact';
 SC.forEach((sc,i)=>{S={n:${taps}};dress(sc);const d=document.createElement('figure');
-  d.innerHTML='<svg viewBox="0 0 800 500"><rect width="800" height="500" fill="'+sc.bg+'"/><g class="sty-'+STYLE+'">'+sc.draw.call(sc,S)+'</g></svg>';
+  d.innerHTML='<svg viewBox="0 0 800 500"><rect width="800" height="500" fill="'+sc.bg+'"/><g class="sty-'+STYLE+'">'+sc.draw.call(sc,S)+(sc.play?sc.play(S).draw(S.n*.5):'')+'</g></svg>';
   const c=document.createElement('figcaption');c.textContent=i+' '+sc.name+': '+sc.cap;d.appendChild(c);g.appendChild(d)});
 document.body.appendChild(g);
 </script><style>.contact{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;padding:12px}

@@ -85,6 +85,10 @@ A page is a folder in `books/<slug>/pages/`. It holds two files, each one JavaSc
 
 Book-specific helpers (a request sheet, a row of stage cards) go in the book's `helpers.js`. Promote one into `engine/runtime/cast.js` once a second book needs it.
 
+## Bibliography
+
+A page whose `lines.js` has `sources: [{for, text, url}]` lists them under its caption as numbered links. Only `https` urls become links. See `books/town-wall/pages/bibliography`.
+
 ## Colour
 
 - `C`: full-strength paper colours for subjects.

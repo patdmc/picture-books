@@ -1,0 +1,4 @@
+({
+  bg: P.mint,
+ draw(S){const n=S.n%4;let s=card(24,20,'Italy, 1500s',['Tall walls fell to cannons, so new ones','were low, thick and shaped like stars.']);const st=(r,col)=>{const p=[];for(let i=0;i<12;i++){const a=i*.5236-.5236/2-1.2,k=i%2?.62:1;p.push([540+Math.cos(a)*r*k,310+Math.sin(a)*r*k*.86])}return poly(p,col)};s+=st(205,C.green)+st(182,STONE)+st(138,C.lime)+[[500,290],[560,270],[580,330],[520,340]].map(([x,y],i)=>box(x-18,y-12,36,26,C.white)+poly([[x-24,y-10],[x,y-34],[x+24,y-10]],C.red)).join('');let c=poly([[70,396],[190,372],[196,404],[78,430]],C.ink)+wheel(110,436,30);s+=hot('Fire',c)+dev(60,490,1.05,DEVS[0],{m:n===3?'flat':'happy',look:1});for(let i=0;i<n;i++){const y=250+i*60;s+=arc(196,384,352+i*8,y,30)+circ(330+i*8,y+10,13,C.ink,13,i===n-1?'pop':'')}return s+(n?txt(250,300,['','boing','bonk','oh.'][n],38,C.red,'middle','pop'):'')},
+})

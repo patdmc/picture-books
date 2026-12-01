@@ -70,6 +70,7 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 .layer.d2{filter:drop-shadow(1px 3px 3px rgba(0,0,0,.26))}
 .layer.d3{filter:drop-shadow(2px 5px 4px rgba(0,0,0,.32))}
 .grab{cursor:grab !important}
+#actors{pointer-events:none}
 /* image casts: a photo carries its own shading, so only a soft cast shadow */
 .pc.sprite{filter:drop-shadow(2px 4px 4px rgba(0,0,0,.22)); stroke:none}
 .shadow{filter:none; opacity:.16}
@@ -121,6 +122,11 @@ nav button:not(:disabled):active{transform:translateY(2px)}
 /* embroidery: satin-stitch fills (shapes.js), a backstitched outline, a little puff off the linen */
 .pc.st-embroidery{filter:drop-shadow(0 1px .6px rgba(0,0,0,.35)); stroke:rgba(0,0,0,.42); stroke-width:1.5; stroke-dasharray:5 2.4; stroke-linecap:round; vector-effect:non-scaling-stroke}
 .t.st-embroidery{font-family:'Fredoka',sans-serif; font-weight:600; paint-order:stroke; stroke:rgba(0,0,0,.25); stroke-width:.6px; stroke-dasharray:3 1.5}
+
+/* bibliography */
+#sources{margin:10px auto 8px; padding:0 8px 0 30px; max-width:640px; font-size:.92rem; line-height:1.45; text-align:left}
+#sources li{margin:0 0 7px}
+#sources a{color:inherit; text-underline-offset:2px; overflow-wrap:anywhere}
 
 /* cheat sheet: real commands, click to copy */
 #snips{list-style:none; margin:10px auto 6px; padding:0; max-width:640px; display:grid; gap:10px}
@@ -200,6 +206,7 @@ nav button:not(:disabled):active{transform:translateY(2px)}
       <p id="cap" aria-live="polite"></p>
       <p id="hint"></p>
       <ul id="snips" aria-label="Commands to copy" hidden></ul>
+      <ol id="sources" aria-label="Sources" hidden></ol>
     </article>
   </div>
   <nav aria-label="Pages">
@@ -1029,6 +1036,112 @@ function playWorld(canvas,page,scene,opts={}){
   state.loaded=ready;state.stop=()=>cancelAnimationFrame(raf);return state}
 
 
+/* ---------- moves: scripts for puppets on a 3D grid ----------
+   The stage is a grid: x runs across (0 to 16 at the front), y runs up from the ground, z runs away from the reader.
+   z=0 is the primary depth, where a square is 50 stage units; further squares shrink toward the horizon.
+     const G=stageGrid({horizon:230}), box=G.prop(8,0,()=>...), a=G.puppet(DEVS[0],{x:8,z:30});
+     a.run(5,0).wait(1).jump(8,2).say('Ship it!');
+     return G.cast(a,box)                                    // a scene's play(S); drawn far to near
+   Each call adds a clip to the puppet's own timeline and returns the puppet. Nothing plays: a.at(t) is the puppet's
+   state t seconds in, a.end how long it lasts. The same t always gives the same picture. Places are in squares, times
+   in seconds. Movement is in joints, in the puppet's own units, so a move works at any size and for anyone: hand,
+   hand2, foot, foot2 are [x,y] from the ground point, lean and tilt are degrees, dy drops the body while the feet
+   stay down. The page plays it at 12 pictures a second, like stop motion.
+     walk(x,z) run(x,z)   jump(x,y,z)   wait(s)   pose(name,s)   mood(m)   look(-1|0|1)   wave(n)   point(x,y)   say(text,s)
+     G.camera() is one more script: pan(x,s) slides sideways, dolly(z,s) moves in, wait(s), after(other). Everything on
+     the grid shifts by its own depth, so puppets and scenery always share one move.
+     after(other)   wait for the other puppet's script so far, so two puppets can take turns
+   z is optional: left out, a puppet stays at its depth. */
+const GRID=50;
+function stageGrid(o={}){const hz=o.horizon===undefined?230:o.horizon,front=o.front||474,eye=o.eye||9;
+  let cam={x:0,z:0},camera=null;
+  const k=z=>eye/Math.max(.5,eye+z-cam.z),seen=z=>eye+z-cam.z>2,at=(x,y,z=0)=>[400+(x-8-cam.x)*GRID*k(z),hz+(front-hz)*k(z)-y*GRID*k(z)];
+  const G={k,at,horizon:hz,
+    puppet:(who,p)=>puppet(who,p,G),
+    /* anything else on the stage: draw() draws it at full size with (0,0) its ground point */
+    camera(){let clips=[],end=0,last={x:0,z:0};const add=(dur,to)=>{const from=last;clips.push({t0:end,dur,from,to});end+=dur;last=to;return me};
+      const me={pan:(x,sec=2)=>add(sec,{...last,x}),dolly:(z,sec=2)=>add(sec,{...last,z}),wait:(sec=1)=>add(sec,last),after:o=>o.end>end?me.wait(o.end-end):me,get end(){return end},
+        at(t){for(const c of clips)if(t<c.t0+c.dur){const u=moveEase(clamp((t-c.t0)/c.dur,0,1));return {x:c.from.x+(c.to.x-c.from.x)*u,z:c.from.z+(c.to.z-c.from.z)*u}}return last}};
+      return camera=me},
+    prop:(x,z,draw,y=0)=>({z:()=>z,end:0,draw(){const [X,Y]=at(x,y,z);return `<g transform="translate(${f(X)},${f(Y)}) scale(${f2(k(z))})">${draw()}</g>`}}),
+    cast:(...ps)=>({end:Math.max(0,camera?camera.end:0,...ps.map(p=>p.end)),draw:t=>{cam=camera?camera.at(t):{x:0,z:0};return ps.filter(p=>seen(p.z(t))).map((p,i)=>[p.z(t),i,p]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(([,,p])=>p.draw(t)).join('')}}),
+    /* the grid itself, for laying out a scene */
+    lines(zs=[0,2,5,10,20,40]){let d='';for(let x=-16;x<=32;x+=2){const a=at(x,0,0),b=at(x,0,200);d+=`M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`}
+      for(const z of zs){const y=at(0,0,z)[1];d+=`M0,${f(y)}H800`}return `<path d="${d}" fill="none" stroke="${C.ink}" stroke-width="1" opacity=".25"/>`}};
+  return G}
+const MOVE_REST={turn:0,gait:false,dy:0,lean:0,tilt:0,hand:[34,-54],hand2:[-34,-54],foot:[14,0],foot2:[-14,0]};
+const MOVE_POSES={
+  stand:{},
+  cheer:{hand:[44,-120],hand2:[-44,-120],lean:-3},
+  slump:{hand:[25,-47],hand2:[-21,-47],lean:5,tilt:9,dy:2},
+  think:{hand:[12,-96],hand2:[-28,-52],tilt:-7},
+  hips:{hand:[27,-58],hand2:[-27,-58]},
+  panic:{hand:[24,-124],hand2:[-24,-124],lean:-4,tilt:-5},
+};
+/* the gaits: p counts cycles (two steps each), d is the way the puppet goes, 0 toward or away from the reader.
+   stride is the ground a cycle covers, so the feet keep up with the body. Side on, a foot sweeps back along the ground
+   and swings forward in the air, the arms opposite; from the front, legs lift by shortening. */
+function moveStride(p,d,g){const a=p*6.2832,c=Math.cos(a),q=Math.sin(a),lift=v=>-Math.max(0,v)*g.lift;
+  if(d)return {turn:d,y:-Math.abs(c)*g.bob,lean:d*g.lean,tilt:-d*g.lean*.35,
+    foot:[d*c*g.reach,lift(-q)],foot2:[-d*c*g.reach,lift(q)],
+    hand:[d*(3-c*g.swing),-g.hands-Math.max(0,-c)*g.swing*.5],hand2:[d*(3+c*g.swing),-g.hands-Math.max(0,c)*g.swing*.5]};
+  return {gait:true,y:-Math.abs(c)*g.bob,lean:q*g.sway,tilt:-q*g.sway*.5,
+    foot:[10,lift(q)],foot2:[-10,lift(-q)],hand:[30-g.tuck,-g.hands+q*g.pump],hand2:[-30+g.tuck,-g.hands-q*g.pump]}}
+const MOVE_GAITS={
+  walk:{speed:82,stride:74,reach:17,lift:6,bob:2.5,lean:2,sway:2,swing:15,hands:53,tuck:-2,pump:4},
+  run:{speed:245,stride:170,reach:27,lift:21,bob:8,lean:11,sway:2.5,swing:21,hands:66,tuck:6,pump:11},
+};
+/* mouth shapes for talking, picked in a fixed shuffle */
+const MOVE_MOUTHS=[{open:0,wide:.9},{open:.35,wide:.8},{open:.7,wide:.6},{open:.2,wide:1.1},{open:.5,wide:.45}];
+const MOVE_JOINTS=['dy','lean','tilt','hand','hand2','foot','foot2'];
+const moveMix=(a,b,u)=>Array.isArray(a)?a.map((v,i)=>v+(b[i]-v)*u):a+(b-a)*u;
+const moveEase=u=>u*u*(3-2*u);
+/* a snap with a little overshoot, then still */
+const moveSnap=u=>u>=1?1:1-Math.pow(1-u,3)*Math.cos(u*4.4);
+/* a pose is written facing right; facing left it is mirrored */
+function movePose(name,look){if(!MOVE_POSES[name])throw new Error('no pose '+name+' (one of '+Object.keys(MOVE_POSES).join(', ')+')');
+  const p={...MOVE_REST,...MOVE_POSES[name]},x=([a,b])=>[-a,b];
+  return look<0?{...p,lean:-p.lean,tilt:-p.tilt,hand:x(p.hand2),hand2:x(p.hand),foot:x(p.foot2),foot2:x(p.foot)}:p}
+function puppet(who,o,G){
+  let clips=[],end=0,last={...MOVE_REST,x:o.x||0,y:o.y||0,z:o.z||0,look:o.look||0,back:false,m:o.m||'happy',said:null,mouth:null};
+  const s=o.s||1.6;
+  /* f(u,t,from) gives what changes; the joints it names blend in over the first moments, the rest hold */
+  const add=(dur,f,finish)=>{const from=last,at=t=>{const u=dur?clamp(t/dur,0,1):1,n=f(u,t,from),st={...from,said:null,mouth:null,...n},k=moveEase(clamp(t/.16,0,1));
+      for(const j of MOVE_JOINTS)if(!n.snap)st[j]=moveMix(from[j],st[j],dur>.16?k:1);return st};
+    clips.push({t0:end,dur,at});end+=dur;last={...at(dur),said:null,mouth:null,...(finish||{})};delete last.snap;return me};
+  /* across the stage a puppet faces where it goes; toward the reader it faces front, away it shows its back */
+  const go=(gait,x,z)=>{const M=MOVE_GAITS[gait],x0=last.x,y0=last.y,z0=last.z,z1=z===undefined?z0:z,dx=x-x0,dz=z1-z0,dist=Math.hypot(dx,dz)*GRID,n=Math.max(1,Math.round(dist/(M.stride*s)));
+    if(dist<1)return me;
+    const deep=Math.abs(dz)>Math.abs(dx)*1.2,d=deep?0:Math.sign(dx),face={look:d,back:deep&&dz>0};
+    return add(dist/(M.speed*s),u=>{const g=moveStride(u*n,d,M);return {...MOVE_REST,...g,x:x0+dx*u,z:z0+dz*u,y:y0-g.y*s/GRID,...face}},{...MOVE_REST,x,z:z1,y:y0,...face})};
+  const ease=(dur,joints,extra={})=>add(dur,(u,t,from)=>{const e=moveSnap(clamp(t/.4,0,1)),n={...extra,snap:true};for(const j of MOVE_JOINTS)if(j in joints)n[j]=moveMix(from[j],joints[j],e);return n});
+  const local=(X,Y)=>[(X-last.x)*GRID/s,-(Y-last.y)*GRID/s];
+  const me={
+    walk:(x,z)=>go('walk',x,z),run:(x,z)=>go('run',x,z),
+    wait:(sec=1)=>add(sec,()=>({})),
+    look:l=>add(0,()=>({look:l,back:false})),mood:m=>add(0,()=>({m})),
+    pose:(name,sec=.6)=>ease(sec,movePose(name,last.look),{back:false}),
+    point:(X,Y,sec=.6)=>{const p=local(X,Y);return ease(sec,p[0]<0?{hand2:p}:{hand:p})},
+    wave:(n=3)=>add(n*.45,u=>({hand:[38+Math.sin(u*n*6.2832)*9,-122],tilt:Math.sin(u*n*6.2832)*3}),{...MOVE_REST}),
+    say:(text,sec)=>add(sec||Math.max(1.2,text.length*.075),(u,t)=>({said:text,mouth:u>.85?MOVE_MOUTHS[0]:MOVE_MOUTHS[Math.abs(Math.round(h(Math.floor(t*8),text.length,3)*97))%MOVE_MOUTHS.length],tilt:last0(t)})),
+    jump(X,Y=0,Z){const x0=last.x,y0=last.y,z0=last.z,z1=Z===undefined?z0:Z,up=Math.max(.6,Y-y0+.5)*Math.max(1,s*.75),d=X<x0?-1:X>x0?1:0,air=.5+Math.hypot(X-x0,z1-z0)/18+up*.06,
+        peak=Math.max(0,up-(Y-y0)/2),crouch={dy:13,lean:d*7,hand:[26,-42],hand2:[-26,-42]};
+      add(.24,()=>({...MOVE_REST,...crouch,look:d||last.look}));
+      add(air,u=>({...MOVE_REST,x:x0+(X-x0)*u,z:z0+(z1-z0)*u,y:y0+(Y-y0)*u+4*peak*u*(1-u),hand:[44,-116],hand2:[-44,-116],lean:d*5,foot:[19,-10-Math.sin(u*3.1416)*9],foot2:[-19,-10-Math.sin(u*3.1416)*9]}));
+      add(.18,()=>({...MOVE_REST,...crouch,lean:0,x:X,y:Y,z:z1}),{x:X,y:Y,z:z1});
+      return ease(.4,{...MOVE_REST})},
+    after(other){return other.end>end?me.wait(other.end-end):me},
+    get end(){return end},
+    at(t){if(!clips.length||t<=0)return clips.length?clips[0].at(0):last;for(const c of clips)if(t<c.t0+c.dur)return c.at(t-c.t0);return last},
+    z:t=>me.at(t).z,
+    draw(t){const a=me.at(t),[gx,gy]=G.at(a.x,a.y,a.z),q=s*G.k(a.z),P=([x,y])=>[gx+x*q,gy+y*q];
+      const g=dev(gx,gy+a.dy*q,q,who,{m:a.m,look:a.look,back:a.back,pose:'happy',turn:a.turn,gait:a.gait,lean:a.lean,tilt:a.tilt,hand:P([a.hand[0],a.hand[1]+a.dy]),hand2:P([a.hand2[0],a.hand2[1]+a.dy]),foot:P(a.foot),foot2:P(a.foot2),...(o.wear?{wear:o.wear}:{}),...(a.mouth?{face:a.mouth}:{})});
+      return g+(a.said?say(clamp(gx-(a.look<0?-1:1)*64,130,670),Math.max(46,gy-196*q),a.said,{tx:gx,ty:gy-146*q}):'')},
+  };
+  const last0=t=>Math.sin(Math.floor(t*5)*2.1)*2.5;
+  return me}
+
+
 const SPRITES={"amigurumi":{"dev-0-happy":{"w":355,"h":560},"dev-1-happy":{"w":270,"h":560},"dev-2-happy":{"w":399,"h":560},"dev-3-happy":{"w":343,"h":560},"dev-4-happy":{"w":419,"h":560},"dev-6-happy":{"w":280,"h":560}}},SPRITE_BASE="../sprites/",SPRITE_DATA={};
 
 const RENDERS={},RENDER_BASE="renders/",RENDER_DATA={};
@@ -1062,6 +1175,9 @@ CASTS.amigurumi={
      face          {px,py: gaze -1..1, lid: 0..1 shut, smile: -1..1, open: 0..1, wide: .5..1.5}
      wear          {skin,top,jeans,shoe,hair,cut}: any of them, over the Dev's own. cut is a CUT_CUTS name
      grab          true makes the parts draggable: data-drag is hand, hand2, foot, foot2, body, head, eyes or mouth
+     turn          -1 or 1: turned side on, for walking and running. Hips and shoulders narrow, knees and shoes go that way
+     gait          true: legs seen from the front, lifted by shortening and not by splaying the knees
+     back          true shows the back of the head
      only:'near'   just the near arm, to lay over something held. Guard with CAST==='cutout'.
    A limb is straight until its end comes close, then it bends. up and up2 keep the hand where the paper cast has it. */
 const CUT_CUTS=['long','bob','wavy','curls','pony','bun','short','none'];
@@ -1150,22 +1266,23 @@ CASTS.cutout={
     const F={...CUT_FACES[mood],px:lk,...(o.face||{})},lean=(o.lean!==undefined?o.lean:pose.lean*fd),tilt=(o.tilt!==undefined?o.tilt:pose.tilt*fd);
     const G=(key,label,inner)=>o.grab?`<g class="grab" data-drag="${key}" data-tap="${key}" tabindex="0" role="button" aria-label="${label}">${inner}</g>`:inner;G.on=o.grab;
     const own=p=>[(p[0]-x)/s,(p[1]-y)/s],A=lean*Math.PI/180,R=([px,py])=>[px*Math.cos(A)-(py+52)*Math.sin(A),-52+px*Math.sin(A)+(py+52)*Math.cos(A)];
+    const tn=o.turn||0,nw=tn?.76:1,hx=tn?4:9.5;
     const hr=o.hand?own(o.hand):o.up?[40,-114]:rest.r,hl=o.hand2?own(o.hand2):o.up2?[-40,-114]:rest.l;
     const back=(a,t)=>{const d=Math.hypot(t[0]-a[0],t[1]-a[1])||1,m=Math.max(0,1-5/d);return [a[0]+(t[0]-a[0])*m,a[1]+(t[1]-a[1])*m]};   // the cuff stops short: the palm lands on the spot
-    const arm=side=>{const a=R([side*15,-91]),to=side>0?hr:hl;return G(side>0?'hand':'hand2',side>0?'Move the right arm':'Move the left arm',cutSheet(cutLimb(a,back(a,to),12,11,30,46,side,top,(p,q)=>cutHand(p,q,side,skin))))};
+    const arm=side=>{const a=R([side*(tn?6:15),-91]),to=side>0?hr:hl;return G(side>0?'hand':'hand2',side>0?'Move the right arm':'Move the left arm',cutSheet(cutLimb(a,back(a,to),12,11,30,46,tn?-tn:side,top,(p,q)=>cutHand(p,q,side,skin))))};
     const open=`<g transform="translate(${x},${y}) scale(${s})" ${o.cls?`class="${o.cls}"`:''}>`;
     if(o.only==='near')return open+arm(fd)+'</g>';
     // trousers: one sheet. With both feet planted they are a single inverted V, cut level at the ground.
-    const fr=o.foot?own(o.foot):[pose.feet[0],0],fl=o.foot2?own(o.foot2):[pose.feet[1],0],planted=p=>p[1]>-2.5&&Math.abs(p[0])<32;
+    const fr=o.foot?own(o.foot):[pose.feet[0],0],fl=o.foot2?own(o.foot2):[pose.feet[1],0],planted=p=>!tn&&!o.gait&&p[1]>-2.5&&Math.abs(p[0])<32;
     const leg=(side,p)=>planted(p)?cutFoot([p[0],-40],[p[0],p[1]-4.5],side,shoe)+poly([[side*18,-58],[p[0]+side*8,-4.5],[p[0]-side*8,-4],[side*.5,-40],[-side,-58]],jeans)
-      :strip(side*9.5,-57,side*9.5,-50,17,jeans)+circ(side*9.5,-50,8.5,jeans)+cutLimb([side*9.5,-50],[p[0],p[1]-4.5],17,16,40,54,side,jeans,(u,v)=>cutFoot(u,v,side,shoe));
+      :strip(side*hx,-57,side*hx,-50,17,jeans)+circ(side*hx,-50,8.5,jeans)+cutLimb([side*hx,-50],[p[0],p[1]-4.5],17,16,o.gait&&!tn?0:tn?43:40,54,tn||side,jeans,(u,v)=>cutFoot(u,v,tn||side,shoe));
     const [nx,ny]=R([0,-98]),H=inner=>`<g transform="translate(${f(nx)},${f(ny+98)}) rotate(${f(tilt)} 0 -98)">${inner}</g>`;
     let g=H(cutHair(cut,hair,'back'));
     const toFar=fd>0?hl:hr,over=toFar[1]<-99&&Math.abs(toFar[0])<26;
     if(!over)g+=arm(-fd);
-    g+=cutSheet(poly([[-18,-60],[18,-60],[18,-50],[0,-38],[-18,-50]],jeans)+G('foot2','Move the left leg',leg(-1,fl))+G('foot','Move the right leg',leg(1,fr)));
-    g+=G('body','Lean the body',poly([R([-11,-100]),R([11,-100]),R([20,-96]),R([21,-74]),R([22,-51]),...cutTear(R([22,-50]),R([-21,-51]),11,1.5,k+3),R([-21,-51]),R([-20,-75]),R([-19,-96])],top));
-    g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+cutFace(lk*2,-114,17.5,F,skin,G)+cutHair(cut,hair,'front')));
+    g+=cutSheet(poly([[-18*nw,-60],[18*nw,-60],[18*nw,-50],[0,tn?-44:-38],[-18*nw,-50]],jeans)+[-fd,fd].map(e=>e<0?G('foot2','Move the left leg',leg(-1,fl)):G('foot','Move the right leg',leg(1,fr))).join(''));
+    g+=G('body','Lean the body',poly([R([-11*nw,-100]),R([11*nw,-100]),R([20*nw,-96]),R([21*nw,-74]),R([22*nw,-51]),...cutTear(R([22*nw,-50]),R([-21*nw,-51]),11,1.5,k+3),R([-21*nw,-51]),R([-20*nw,-75]),R([-19*nw,-96])],top));
+    g+=G('head','Tilt the head',H(poly(CUT_HEAD,skin)+(o.back?(cut==='none'?'':poly(CUT_HEAD.map(([x,y])=>[x*1.04,y]),hair)):cutFace(lk*(tn?4.5:2),-114,17.5,F,skin,G))+cutHair(cut,hair,'front')));
     if(over)g+=arm(-fd);
     return open+g+arm(fd)+'</g>'},
 };
@@ -1446,10 +1563,11 @@ function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.worl
   ['pointerdown','pointermove','pointerup','wheel','click'].forEach(t=>host.addEventListener(t,e=>e.stopPropagation()));   // the world's own drags are not page swipes
   try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
 function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
-  art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S);
+  art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S)+(sc.play?'<g id="actors"></g>':'');
+  if(sc.play)act(sc);else if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;
-    $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);
+    $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);sources(sc.sources);
     art.querySelectorAll('.pc,.knot').forEach((e,i)=>e.style.setProperty('--i',i));
     stage.classList.add('entering');clearTimeout(enterT);enterT=setTimeout(()=>stage.classList.remove('entering'),1600)}
   else stage.classList.remove('entering');
@@ -1458,6 +1576,12 @@ function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc)
 function copyText(s){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(s).catch(()=>copyOld(s));return Promise.resolve(copyOld(s))}
 function copyOld(s){const t=document.createElement('textarea');t.value=s;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0;top:0;left:0';
   document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();if(!ok)throw new Error('copy blocked')}
+/* bibliography: a page whose lines.js has sources:[{text,url,for}] lists them under the caption as links (https only) */
+function sources(list){const ol=$('sources');ol.textContent='';ol.hidden=!(list&&list.length);if(ol.hidden)return;
+  for(const {text,url,for:what} of list){const li=document.createElement('li');
+    if(what){const b=document.createElement('b');b.textContent=what+': ';li.appendChild(b)}
+    const t=document.createElement(/^https:\/\//.test(url||'')?'a':'span');t.textContent=text;if(t.tagName==='A'){t.href=url;t.target='_blank';t.rel='noopener noreferrer'}
+    li.appendChild(t);ol.appendChild(li)}}
 function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&list.length);if(ul.hidden)return;
   for(const {cmd,note} of list){const li=document.createElement('li'),code=document.createElement('code'),b=document.createElement('button');
     if(note){const p=document.createElement('span');p.className='note';p.textContent=note;li.appendChild(p)}
@@ -1465,6 +1589,15 @@ function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&lis
     b.addEventListener('click',()=>{let t;copyText(cmd).then(()=>{b.textContent='Copied';b.classList.add('done')},()=>{b.textContent='Select it';const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)})
       .finally(()=>{clearTimeout(t);t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1500)})});
     li.append(code,b);ul.appendChild(li)}}
+/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again. */
+const ACT={raf:0};
+function act(sc){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
+  let still=false;try{still=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){}
+  const show=t=>{g.innerHTML=cast.draw(t)};
+  if(still)return show(cast.end);
+  show(0);const step=now=>{if(!g.isConnected)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
+    if(k/12<=cast.end)ACT.raf=requestAnimationFrame(step)};
+  ACT.raf=requestAnimationFrame(step)}
 function go(i,dir){if(i<0)return;idx=i>=SC.length?(SC[1].once?2:1):i;   /* once: a page the story skips when it comes round again */
   S={n:0};
   sheet.classList.remove('turnN','turnP');void sheet.offsetWidth;sheet.classList.add(dir<0?'turnP':'turnN');render(true)}

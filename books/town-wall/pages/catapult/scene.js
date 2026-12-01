@@ -1,0 +1,4 @@
+({
+  bg: C.sky,
+ draw(S){const n=S.n%3,fly=n>0;let s=card(24,20,'Syracuse, about 399 BC',['Dionysius hired the best craftsmen','he could find. They built a catapult.'])+land()+wall(640,446,170,150)+dev(80,478,1.45,DEVS[4],{m:fly?'wow':'happy',look:1});let c=strip(190,436,330,366,14,WOOD)+strip(250,440,262,380,12,WOOD2)+strip(200,440,320,440,12,WOOD2)+strip(290,300,352,430,10,WOOD)+`<path d="M290,302 L${fly?330:240},${fly?368:400} L352,428" fill="none" stroke="${C.ink}" stroke-width="3"/>`;if(!fly)c+=strip(236,402,372,336,7,C.red)+poly([[366,328],[392,326],[376,348]],C.grey);s+=hot('Shoot',c);if(fly){s+=arc(370,338,n===1?650:590,n===1?330:430,70);s+=n===1?strip(600,312,652,332,7,C.red,'pop')+txt(560,250,'tok!',38,C.red,'middle','pop'):strip(560,400,592,440,7,C.red,'pop')+txt(520,360,'oops',34,C.ink,'middle','pop')}return s},
+})

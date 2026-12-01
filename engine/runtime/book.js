@@ -13,10 +13,11 @@ function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.worl
   ['pointerdown','pointermove','pointerup','wheel','click'].forEach(t=>host.addEventListener(t,e=>e.stopPropagation()));   // the world's own drags are not page swipes
   try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
 function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
-  art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S);
+  art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S)+(sc.play?'<g id="actors"></g>':'');
+  if(sc.play)act(sc);else if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;
-    $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);
+    $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);sources(sc.sources);
     art.querySelectorAll('.pc,.knot').forEach((e,i)=>e.style.setProperty('--i',i));
     stage.classList.add('entering');clearTimeout(enterT);enterT=setTimeout(()=>stage.classList.remove('entering'),1600)}
   else stage.classList.remove('entering');
@@ -25,6 +26,12 @@ function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc)
 function copyText(s){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(s).catch(()=>copyOld(s));return Promise.resolve(copyOld(s))}
 function copyOld(s){const t=document.createElement('textarea');t.value=s;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0;top:0;left:0';
   document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();if(!ok)throw new Error('copy blocked')}
+/* bibliography: a page whose lines.js has sources:[{text,url,for}] lists them under the caption as links (https only) */
+function sources(list){const ol=$('sources');ol.textContent='';ol.hidden=!(list&&list.length);if(ol.hidden)return;
+  for(const {text,url,for:what} of list){const li=document.createElement('li');
+    if(what){const b=document.createElement('b');b.textContent=what+': ';li.appendChild(b)}
+    const t=document.createElement(/^https:\/\//.test(url||'')?'a':'span');t.textContent=text;if(t.tagName==='A'){t.href=url;t.target='_blank';t.rel='noopener noreferrer'}
+    li.appendChild(t);ol.appendChild(li)}}
 function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&list.length);if(ul.hidden)return;
   for(const {cmd,note} of list){const li=document.createElement('li'),code=document.createElement('code'),b=document.createElement('button');
     if(note){const p=document.createElement('span');p.className='note';p.textContent=note;li.appendChild(p)}
@@ -32,6 +39,15 @@ function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&lis
     b.addEventListener('click',()=>{let t;copyText(cmd).then(()=>{b.textContent='Copied';b.classList.add('done')},()=>{b.textContent='Select it';const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)})
       .finally(()=>{clearTimeout(t);t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1500)})});
     li.append(code,b);ul.appendChild(li)}}
+/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again. */
+const ACT={raf:0};
+function act(sc){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
+  let still=false;try{still=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){}
+  const show=t=>{g.innerHTML=cast.draw(t)};
+  if(still)return show(cast.end);
+  show(0);const step=now=>{if(!g.isConnected)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
+    if(k/12<=cast.end)ACT.raf=requestAnimationFrame(step)};
+  ACT.raf=requestAnimationFrame(step)}
 function go(i,dir){if(i<0)return;idx=i>=SC.length?(SC[1].once?2:1):i;   /* once: a page the story skips when it comes round again */
   S={n:0};
   sheet.classList.remove('turnN','turnP');void sheet.offsetWidth;sheet.classList.add(dir<0?'turnP':'turnN');render(true)}

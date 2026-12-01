@@ -1,0 +1,4 @@
+({
+  bg: P.kraft,
+ draw(S){const n=Math.min(S.n,4),on=n>0;let s=land()+wall(600,446,210,230);const brl=(x,y,c='')=>`<g class="${c}">`+box(x-17,y-22,34,44,'#6b5a2f')+strip(x-18,y-8,x+18,y-8,4,C.ink)+strip(x-18,y+9,x+18,y+9,4,C.ink)+'</g>';const L=lever(290,446,1.4,on,{weight:true,load:(x,y)=>brl(x,y)});s+=hot('Throw a barrel',L.s);s+=dev(520,478,1.15,DEVS[3],{m:on?'happy':'flat',look:-1});for(let i=0;i<n;i++)s+=brl(630+i*44,250-(i%2)*26,i===n-1?'pop':'')+[0,1].map(j=>cutPen([[622+i*44+j*16,200-(i%2)*26],[630+i*44+j*16,186-(i%2)*26],[620+i*44+j*16,172-(i%2)*26],[630+i*44+j*16,156-(i%2)*26]],3,j+i)).join('');return s+card(24,20,'Karlštejn, 1422',['Along with 932 stones: barrels of','filth. One chronicle says 822.','The castle held.'])+(n===4?txt(690,120,'P.U.',48,C.green,'middle','pop'):'')},
+})
