@@ -9,4 +9,6 @@
   'dev-metric-v0',
   'dev-agent-v0',
   'town-wall',
+  'puppet-moves',
+  'friday-deploy',
 ])

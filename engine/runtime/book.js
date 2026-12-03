@@ -14,7 +14,8 @@ function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.worl
   try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
 function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
   art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S)+(sc.play?'<g id="actors"></g>':'');
-  if(sc.play)act(sc);else if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}
+  if(enter&&typeof requestAnimationFrame!=='undefined')ENTRY=settle();
+  if(sc.play)act(sc,enter&&ENTRY);else{ACT.tok++;if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}}
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;
     $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);sources(sc.sources);
@@ -39,15 +40,25 @@ function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&lis
     b.addEventListener('click',()=>{let t;copyText(cmd).then(()=>{b.textContent='Copied';b.classList.add('done')},()=>{b.textContent='Select it';const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)})
       .finally(()=>{clearTimeout(t);t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1500)})});
     li.append(code,b);ul.appendChild(li)}}
-/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again. */
-const ACT={raf:0};
-function act(sc){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
+/* a page that has just opened settles before its puppets move: the fonts and the page's pictures are in, and the pieces
+   have finished laying themselves down (.entering fades every new .pc in, so a puppet redrawn during it would flicker).
+   It never waits more than 4 seconds. Resolves true if the page is still the one that asked. */
+let ENTRY=null,entryTok=0;
+function settle(){const tok=++entryTok,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const pics=[...art.querySelectorAll('image')].map(e=>e.getAttribute('href')).filter(Boolean).map(src=>{const i=new Image();i.src=src;return (i.decode?i.decode():Promise.resolve()).catch(()=>{})});
+  let fonts=null;try{fonts=document.fonts&&document.fonts.ready.catch(()=>{})}catch(_){}
+  return Promise.race([Promise.all([...pics,fonts,wait(1600)]),wait(4000)]).then(()=>tok===entryTok)}
+/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again.
+   Opening a page, they stand at their first picture until the page has settled; a tap starts them straight away. */
+const ACT={raf:0,tok:0};
+function act(sc,ready){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const tok=++ACT.tok,cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
   let still=false;try{still=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){}
   const show=t=>{g.innerHTML=cast.draw(t)};
   if(still)return show(cast.end);
-  show(0);const step=now=>{if(!g.isConnected)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
+  show(0);const step=now=>{if(!g.isConnected||tok!==ACT.tok)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
     if(k/12<=cast.end)ACT.raf=requestAnimationFrame(step)};
-  ACT.raf=requestAnimationFrame(step)}
+  const begin=()=>{if(tok===ACT.tok&&g.isConnected){stage.classList.remove('entering');ACT.raf=requestAnimationFrame(step)}};
+  ready?ready.then(ok=>ok&&begin()):begin()}
 function go(i,dir){if(i<0)return;idx=i>=SC.length?(SC[1].once?2:1):i;   /* once: a page the story skips when it comes round again */
   S={n:0};
   sheet.classList.remove('turnN','turnP');void sheet.offsetWidth;sheet.classList.add(dir<0?'turnP':'turnN');render(true)}

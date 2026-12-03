@@ -1047,7 +1047,7 @@ function playWorld(canvas,page,scene,opts={}){
    in seconds. Movement is in joints, in the puppet's own units, so a move works at any size and for anyone: hand,
    hand2, foot, foot2 are [x,y] from the ground point, lean and tilt are degrees, dy drops the body while the feet
    stay down. The page plays it at 12 pictures a second, like stop motion.
-     walk(x,z) run(x,z)   jump(x,y,z)   wait(s)   pose(name,s)   mood(m)   look(-1|0|1)   wave(n)   point(x,y)   say(text,s)
+     walk(x,z) run(x,z)   jump(x,y,z)   fly(x,y,z,s)   wait(s)   pose(name,s)   mood(m)   look(-1|0|1)   wave(n)   point(x,y)   say(text,s)
      G.camera() is one more script: pan(x,s) slides sideways, dolly(z,s) moves in, wait(s), after(other). Everything on
      the grid shifts by its own depth, so puppets and scenery always share one move.
      after(other)   wait for the other puppet's script so far, so two puppets can take turns
@@ -1130,6 +1130,10 @@ function puppet(who,o,G){
       add(air,u=>({...MOVE_REST,x:x0+(X-x0)*u,z:z0+(z1-z0)*u,y:y0+(Y-y0)*u+4*peak*u*(1-u),hand:[44,-116],hand2:[-44,-116],lean:d*5,foot:[19,-10-Math.sin(u*3.1416)*9],foot2:[-19,-10-Math.sin(u*3.1416)*9]}));
       add(.18,()=>({...MOVE_REST,...crouch,lean:0,x:X,y:Y,z:z1}),{x:X,y:Y,z:z1});
       return ease(.4,{...MOVE_REST})},
+    /* carried through the air (a ladder, a rope, a zip line): both hands up holding on, legs swinging, eased start and stop */
+    fly(X,Y,Z,sec=1.5){const x0=last.x,y0=last.y,z0=last.z,z1=Z===undefined?z0:Z;
+      return add(sec,(u,t)=>{const e=moveEase(u),w=Math.sin(t*5);return {...MOVE_REST,x:x0+(X-x0)*e,y:y0+(Y-y0)*e,z:z0+(z1-z0)*e,back:false,
+        hand:[9,-124],hand2:[-5,-125],foot:[12+w*7,-6],foot2:[-8-w*7,-3],lean:w*2,tilt:w*3}})},
     after(other){return other.end>end?me.wait(other.end-end):me},
     get end(){return end},
     at(t){if(!clips.length||t<=0)return clips.length?clips[0].at(0):last;for(const c of clips)if(t<c.t0+c.dur)return c.at(t-c.t0);return last},
@@ -1639,7 +1643,8 @@ function worldFor(sc){if(WORLD&&WORLD.sc===sc)return;if(WORLD){try{WORLD.sc.worl
   try{sc.world.mount(host,S);WORLD={sc,host}}catch(e){host.remove();console.warn('world did not start',e)}}
 function render(enter,focusKey){const sc=SC[idx];dress(sc);if(enter)worldFor(sc);
   art.innerHTML=`<rect width="800" height="500" fill="${sc.bg}"/>`+(STYLE==='embroidery'?'<rect width="800" height="500" fill="url(#linen)"/>':'')+sc.draw(S)+(sc.play?'<g id="actors"></g>':'');
-  if(sc.play)act(sc);else if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}
+  if(enter&&typeof requestAnimationFrame!=='undefined')ENTRY=settle();
+  if(sc.play)act(sc,enter&&ENTRY);else{ACT.tok++;if(ACT.raf){cancelAnimationFrame(ACT.raf);ACT.raf=0}}
   if(enter){$('cap').textContent=sc.cap;$('hint').textContent=sc.hint;
     $('count').textContent=idx?`page ${idx} of ${SC.length-1}`:'cover';$('prev').disabled=!idx;
     $('next').setAttribute('aria-label',idx===SC.length-1?'Start the story again':'Next page');snips(sc.commands);sources(sc.sources);
@@ -1664,15 +1669,25 @@ function snips(list){const ul=$('snips');ul.textContent='';ul.hidden=!(list&&lis
     b.addEventListener('click',()=>{let t;copyText(cmd).then(()=>{b.textContent='Copied';b.classList.add('done')},()=>{b.textContent='Select it';const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)})
       .finally(()=>{clearTimeout(t);t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1500)})});
     li.append(code,b);ul.appendChild(li)}}
-/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again. */
-const ACT={raf:0};
-function act(sc){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
+/* a page that has just opened settles before its puppets move: the fonts and the page's pictures are in, and the pieces
+   have finished laying themselves down (.entering fades every new .pc in, so a puppet redrawn during it would flicker).
+   It never waits more than 4 seconds. Resolves true if the page is still the one that asked. */
+let ENTRY=null,entryTok=0;
+function settle(){const tok=++entryTok,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const pics=[...art.querySelectorAll('image')].map(e=>e.getAttribute('href')).filter(Boolean).map(src=>{const i=new Image();i.src=src;return (i.decode?i.decode():Promise.resolve()).catch(()=>{})});
+  let fonts=null;try{fonts=document.fonts&&document.fonts.ready.catch(()=>{})}catch(_){}
+  return Promise.race([Promise.all([...pics,fonts,wait(1600)]),wait(4000)]).then(()=>tok===entryTok)}
+/* play(S): a scene's puppets and their scripts ({draw(t),end}, see moves.js). A tap that changes S starts them again.
+   Opening a page, they stand at their first picture until the page has settled; a tap starts them straight away. */
+const ACT={raf:0,tok:0};
+function act(sc,ready){if(typeof requestAnimationFrame==='undefined')return;cancelAnimationFrame(ACT.raf);const tok=++ACT.tok,cast=sc.play(S),g=$('actors');let t0=0,shown=-1;
   let still=false;try{still=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){}
   const show=t=>{g.innerHTML=cast.draw(t)};
   if(still)return show(cast.end);
-  show(0);const step=now=>{if(!g.isConnected)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
+  show(0);const step=now=>{if(!g.isConnected||tok!==ACT.tok)return;t0=t0||now;const k=Math.floor((now-t0)/1000*12);if(k!==shown){shown=k;show(k/12)}
     if(k/12<=cast.end)ACT.raf=requestAnimationFrame(step)};
-  ACT.raf=requestAnimationFrame(step)}
+  const begin=()=>{if(tok===ACT.tok&&g.isConnected){stage.classList.remove('entering');ACT.raf=requestAnimationFrame(step)}};
+  ready?ready.then(ok=>ok&&begin()):begin()}
 function go(i,dir){if(i<0)return;idx=i>=SC.length?(SC[1].once?2:1):i;   /* once: a page the story skips when it comes round again */
   S={n:0};
   sheet.classList.remove('turnN','turnP');void sheet.offsetWidth;sheet.classList.add(dir<0?'turnP':'turnN');render(true)}

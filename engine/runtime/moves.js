@@ -9,7 +9,7 @@
    in seconds. Movement is in joints, in the puppet's own units, so a move works at any size and for anyone: hand,
    hand2, foot, foot2 are [x,y] from the ground point, lean and tilt are degrees, dy drops the body while the feet
    stay down. The page plays it at 12 pictures a second, like stop motion.
-     walk(x,z) run(x,z)   jump(x,y,z)   wait(s)   pose(name,s)   mood(m)   look(-1|0|1)   wave(n)   point(x,y)   say(text,s)
+     walk(x,z) run(x,z)   jump(x,y,z)   fly(x,y,z,s)   wait(s)   pose(name,s)   mood(m)   look(-1|0|1)   wave(n)   point(x,y)   say(text,s)
      G.camera() is one more script: pan(x,s) slides sideways, dolly(z,s) moves in, wait(s), after(other). Everything on
      the grid shifts by its own depth, so puppets and scenery always share one move.
      after(other)   wait for the other puppet's script so far, so two puppets can take turns
@@ -92,6 +92,10 @@ function puppet(who,o,G){
       add(air,u=>({...MOVE_REST,x:x0+(X-x0)*u,z:z0+(z1-z0)*u,y:y0+(Y-y0)*u+4*peak*u*(1-u),hand:[44,-116],hand2:[-44,-116],lean:d*5,foot:[19,-10-Math.sin(u*3.1416)*9],foot2:[-19,-10-Math.sin(u*3.1416)*9]}));
       add(.18,()=>({...MOVE_REST,...crouch,lean:0,x:X,y:Y,z:z1}),{x:X,y:Y,z:z1});
       return ease(.4,{...MOVE_REST})},
+    /* carried through the air (a ladder, a rope, a zip line): both hands up holding on, legs swinging, eased start and stop */
+    fly(X,Y,Z,sec=1.5){const x0=last.x,y0=last.y,z0=last.z,z1=Z===undefined?z0:Z;
+      return add(sec,(u,t)=>{const e=moveEase(u),w=Math.sin(t*5);return {...MOVE_REST,x:x0+(X-x0)*e,y:y0+(Y-y0)*e,z:z0+(z1-z0)*e,back:false,
+        hand:[9,-124],hand2:[-5,-125],foot:[12+w*7,-6],foot2:[-8-w*7,-3],lean:w*2,tilt:w*3}})},
     after(other){return other.end>end?me.wait(other.end-end):me},
     get end(){return end},
     at(t){if(!clips.length||t<=0)return clips.length?clips[0].at(0):last;for(const c of clips)if(t<c.t0+c.dur)return c.at(t-c.t0);return last},
