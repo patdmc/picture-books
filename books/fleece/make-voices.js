@@ -26,6 +26,9 @@ const LINES = {
   'her-4': ['her', 0.6, 'I\'m always being real.'],
 };
 
+/* SAY: words the voice gets wrong, respelled for it. The caption keeps the real spelling. */
+const SAY = { reason: 'reeson' };
+const say = w => Object.entries(SAY).reduce((a, [k, v]) => a.replace(new RegExp(`\\b${k}\\b`, 'gi'), v), w);
 const dir = __dirname, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deceive-voices-')), out = {};
 /* say one piece of a line to a file */
 function sayTo(file, voice, rate, words) {
@@ -37,7 +40,7 @@ for (const [page, [who, at, words, gap]] of Object.entries(LINES)) {
   const pause = gap ?? PAUSE[who], parts = pause > 0 ? words.match(/[^.?!]+[.?!]+/g).map(x => x.trim()) : [words];
   /* each sentence on its own, resampled to one format, then joined with silence between */
   const pieces = parts.map((w, i) => { const raw = path.join(tmp, `${page}-${i}-raw${MAC ? '.aiff' : '.wav'}`), wav = path.join(tmp, `${page}-${i}.wav`);
-    sayTo(raw, voice, rate, w); execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-ac', '1', '-ar', '24000', wav]); return wav });
+    sayTo(raw, voice, rate, say(w)); execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-ac', '1', '-ar', '24000', wav]); return wav });
   if (pieces.length === 1) fs.copyFileSync(pieces[0], aiff);
   else {
     const sil = path.join(tmp, 'silence.wav');

@@ -19,6 +19,12 @@ const dcHimWall=()=>box(-10,-10,820,520,DC.wall)
   +poly([[-10,-10],[120,-10],[96,520],[-10,520]],DC.deep)+strip(250,-10,246,520,26,DC.plank)+strip(610,-10,606,520,34,DC.plank);
 
 /* headphones round his neck: a band under the chin and a cup each side, in the Dev's own units */
+/* Joe's gold medal on a ribbon, in the Dev's own units: the ribbon from the collar to a disc on the chest */
+const dcMedal=(x,y,s)=>`<g transform="translate(${f(x)},${f(y)}) scale(${f2(s)})">`
+  +poly([[-8,-95],[-5.4,-95.6],[1.4,-81],[-1.2,-80.4]],'#2f5fb3')+poly([[8,-95],[5.4,-95.6],[-1.4,-81],[1.2,-80.4]],'#c8322f')
+  +circ(0,-75,8.4,'#b8862a')+circ(0,-75,7.6,'#e8b93f')+circ(0,-75,6.4,'#f3cf62')
+  +[['ULTIMATE',-77.3],['FRISBEE',-74.9],['CHAMP',-72.4]].map(([w,yy])=>`<text x="0" y="${yy}" font-size="${w.length>7?1.75:2.1}" font-weight="700" fill="#6b4a12" text-anchor="middle" style="font-family:'Patrick Hand','Bradley Hand','Comic Neue',cursive;letter-spacing:.05px">${w}</text>`).join('')
+  +'</g>';
 const dcPhones=(x,y,s)=>`<g transform="translate(${f(x)},${f(y)}) scale(${f2(s)})">`
   +strip(-8,-96,0,-91,1.6,'#8a9096')+strip(0,-91,8,-96,1.6,'#8a9096')+circ(-9,-95.5,3.4,'#5f646a')+circ(9,-95.5,3.4,'#5f646a')+'</g>';
 
@@ -36,7 +42,7 @@ function dcClose(who,hx,hy,s,o,t){const w=o.wobble||1,lid=dcBlink(t,o.blinks||3.
   /* jitter: the pupils dart and hold, a new spot every quarter to half second, never smoothly */
   const J=o.jitter||0,k=Math.floor(t*3+h(Math.floor(t*1.5),2,9)*.9),dart=J?{px:clamp((o.face&&o.face.px!==undefined?o.face.px:o.look||0)+h(k,5,1)*J,-1.4,1.4),py:clamp(((o.face||{}).py||0)+h(k,6,2)*J*.7,-1.2,1.2)}:{};
   const face={...(o.eyes||{}),...o.face,...dart,...(on?{open:m.open*(V?1:.8),wide:m.wide}:{}),...(lid?{lid:Math.max(lid,(o.face||{}).lid||0)}:{})};
-  return dev(hx,gy,s,DEVS[0],{wear:who,look:o.look,lean:rock,tilt:(o.tilt||0)+sway,face})+(who===DC_HIM?dcPhones(hx,gy,s):'')}
+  return dev(hx,gy,s,DEVS[0],{wear:who,look:o.look,lean:rock,tilt:(o.tilt||0)+sway,face})+(who===DC_HIM?dcPhones(hx,gy,s):dcMedal(hx,gy,s))}
 /* the listener: the back of a head, big, dark and out of focus, cut off by the frame; always drawn last, in front of the speaker */
 const dcShoulder=(who,hx,hy,s,t)=>`<g filter="url(#dcSoft)">`+dev(hx,hy+117*s,s,DEVS[0],{wear:{...who,skin:'#6a4128'},back:true,tilt:Math.sin(t*.7)*1.2,lean:0})+'</g>';
 const dcDefs=`<defs><filter id="dcSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/><feColorMatrix type="matrix" values=".72 0 0 0 0  0 .66 0 0 0  0 0 .62 0 0  0 0 0 1 0"/></filter></defs>`;
@@ -47,12 +53,12 @@ const DC_AUTO=2.5,DC_AUTO_AFTER={her:4.5};let dcAutoTok=0;   // Joe's shots ('he
 function dcAutoNext(dur,who){if(typeof setTimeout==='undefined'||typeof go!=='function'||typeof idx==='undefined')return;
   const tok=++dcAutoTok,at=idx;setTimeout(()=>{if(tok===dcAutoTok&&idx===at&&idx<SC.length-1)go(idx+1,1)},(dur+(DC_AUTO_AFTER[who]??DC_AUTO))*1000)}
 /* the trade: this page's row cut from the league's trade log (data/trades.js), as a taped paper clipping that
-   slides up from below the frame at 0.6 s and stays. It sits low, on the listener's side, clear of the again card. */
+   slides up from below the frame at 0.6 s and stays. On Joe's pages it hangs halfway between the bottom and eye level, over the listener's blurred head; on the other side it sits low, under his face. */
 function dcTrade(page,t){const T=typeof DC_TRADES!=='undefined'&&DC_TRADES[page];if(!T)return '';
-  const W=520,H=T.h*W/T.w,x=page.startsWith('him')?262:18,y=492-H,u=clamp((t-.6)/.45,0,1),e=1-Math.pow(1-u,3),dy=(1-e)*(H+90),rot=(page.length%2?-1.4:1.2);
+  const him=page.startsWith('him'),W=him?610:580,H=T.h*W/T.w,x=him?182:10,y=him?494-H:clamp(((494-H)+(270-H/2))/2,24,494-H),u=clamp((t-.6)/.45,0,1),e=1-Math.pow(1-u,3),dy=(1-e)*(H+90),rot=(page.length%2?-1.4:1.2);
   if(u<=0)return '';
   return `<g transform="translate(0,${f(dy)}) rotate(${rot} ${x+W/2} ${y+H/2})">`
-    +`<rect x="${x+5}" y="${y+7}" width="${W}" height="${H}" fill="#000" opacity=".22"/>`
+    +`<rect x="${x+7}" y="${y+10}" width="${W}" height="${H}" fill="#000" opacity=".32"/>`
     +`<rect x="${x-8}" y="${y-8}" width="${W+16}" height="${H+16}" fill="#fbf8f1"/>`
     +`<image href="${T.src}" x="${x}" y="${y}" width="${W}" height="${f(H)}" preserveAspectRatio="none"/>`
     +`<rect x="${x+W/2-46}" y="${y-18}" width="92" height="24" fill="#f3e3a6" opacity=".85" transform="rotate(-3 ${x+W/2} ${y-6})"/>`
@@ -63,7 +69,7 @@ function dcShot(len,draw,loop,page){const V=dcVoiceOf(page);let prev=-1;if(V)len
   return {end:loop?Infinity:len,draw:t=>{t=loop?(isFinite(t)?t:0):Math.min(t,len);
     if(V&&(t<prev||prev<0)&&t<V.at)prev=-1;   // started again: the line can play again
     if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur){dcSpeak(page);dcAutoNext(V.dur,V.who)}prev=t;return dcDefs+draw(t)+dcTrade(page,t)}}}
-const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,480,186,6,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:DC_JOE_FACE,...o},t)+dcShoulder(DC_HIM,92,318,9,t),true,o.page));
+const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,612,196,5.5,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:DC_JOE_FACE,...o},t)+dcShoulder(DC_HIM,92,318,9,t),true,o.page));
 const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,320,186,6,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,716,318,9,t),false,o.page));
 
 /* the again card sits on the speaker's side, clear of the soft shoulder in front */
