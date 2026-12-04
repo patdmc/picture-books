@@ -29,10 +29,11 @@ function dcBlink(t,every){let at=.8+every*.3;while(at+.26<t)at+=every*(.6+.8*(h(
    wobble scales the drift: a slow sway, a quicker nod on top, and the body rocking under the head. */
 function dcClose(who,hx,hy,s,o,t){const w=o.wobble||1,lid=dcBlink(t,o.blinks||3.7),sway=(Math.sin(t*.9)*1.6+Math.sin(t*2.3+1)*.7)*w+Math.sin(t*1.5)*(o.rock||0),rock=Math.sin(t*1.1+.5)*.9*w;
   hx+=Math.sin(t*.6)*4*w;const gy=hy+117*s+Math.sin(t*1.7)*2*w;
-  const on=(o.talk||[]).some(([a,b])=>t>=a&&t<b),m=on?MOVE_MOUTHS[Math.abs(Math.round(h(Math.floor(t*8),o.seed||3,3)*97))%MOVE_MOUTHS.length]:{};
+  const V=dcVoiceOf(o.page),vk=V?Math.floor((t-V.at)*12):-1,vm=V&&vk>=0&&vk<V.mouth.length?+V.mouth[vk]/9:-1;
+  const on=V?vm>.15:(o.talk||[]).some(([a,b])=>t>=a&&t<b),m=!on?{}:V?{open:vm*.7,wide:.55+vm*.4}:MOVE_MOUTHS[Math.abs(Math.round(h(Math.floor(t*8),o.seed||3,3)*97))%MOVE_MOUTHS.length];
   /* jitter: the pupils dart and hold, a new spot every quarter to half second, never smoothly */
   const J=o.jitter||0,k=Math.floor(t*3+h(Math.floor(t*1.5),2,9)*.9),dart=J?{px:clamp((o.face&&o.face.px!==undefined?o.face.px:o.look||0)+h(k,5,1)*J,-1.4,1.4),py:clamp(((o.face||{}).py||0)+h(k,6,2)*J*.7,-1.2,1.2)}:{};
-  const face={...(o.eyes||{}),...o.face,...dart,...(on?{open:m.open*.8,wide:m.wide}:{}),...(lid?{lid:Math.max(lid,(o.face||{}).lid||0)}:{})};
+  const face={...(o.eyes||{}),...o.face,...dart,...(on?{open:m.open*(V?1:.8),wide:m.wide}:{}),...(lid?{lid:Math.max(lid,(o.face||{}).lid||0)}:{})};
   return dev(hx,gy,s,DEVS[0],{wear:who,look:o.look,lean:rock,tilt:(o.tilt||0)+sway,face})+(who===DC_HIM?dcPhones(hx,gy,s):'')}
 /* the listener: the back of a head, big, dark and out of focus, cut off by the frame */
 const dcShoulder=(who,hx,hy,s,t)=>`<g filter="url(#dcSoft)">`+dev(hx,hy+117*s,s,DEVS[0],{wear:{...who,skin:'#6a4128'},back:true,tilt:Math.sin(t*.7)*1.2,lean:0})+'</g>';
@@ -40,9 +41,12 @@ const dcDefs=`<defs><filter id="dcSoft" x="-20%" y="-20%" width="140%" height="1
 
 /* one shot as a play(): len seconds, then it holds. A looping shot keeps moving while the page is open
    (its lines still play once); with reduced motion it shows its first picture. */
-const dcShot=(len,draw,loop)=>({end:loop?Infinity:len,draw:t=>dcDefs+draw(loop?(isFinite(t)?t:0):Math.min(t,len))});
-const dcHer=(len,o)=>dcShot(len,t=>dcShoulder(DC_HIM,70,310,11,t)+dcClose(DC_HER,470,240,8,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:{iris:'#3f7fc4',rim:'#1c3a63',fleck:'#9cc8ee'},...o},t),true);
-const dcHim=(len,o)=>dcShot(len,t=>dcClose(DC_HIM,330,250,8,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,740,300,11,t));
+function dcShot(len,draw,loop,page){const V=dcVoiceOf(page);let prev=-1;if(V)len=Math.max(len,V.at+V.dur+.6);
+  return {end:loop?Infinity:len,draw:t=>{t=loop?(isFinite(t)?t:0):Math.min(t,len);
+    if(V&&(t<prev||prev<0)&&t<V.at)prev=-1;   // started again: the line can play again
+    if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur)dcSpeak(page);prev=t;return dcDefs+draw(t)}}}
+const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcShoulder(DC_HIM,70,310,11,t)+dcClose(DC_HER,470,240,8,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:{iris:'#3f7fc4',rim:'#1c3a63',fleck:'#9cc8ee'},...o},t),true,o.page));
+const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,330,250,8,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,740,300,11,t),false,o.page));
 
 /* the again card sits on the speaker's side, clear of the soft shoulder in front */
 const dcAgain=(x=690)=>hot('Play the shot again',box(x,440,96,40,DC.tag)+cutWords(x+48,468,'again',25,-2,'middle'));
@@ -97,4 +101,91 @@ function dcRoad(t,title){const vx=400,hz=250;let g=box(-10,-10,820,270,DCX.sky);
   return g}
 /* a full-frame scene that loops. It covers the page, so clicks pass through it to the again card drawn under it,
    and a copy of the card is laid on top where it can be seen. */
-const dcScene=(draw)=>dcShot(9,t=>`<g style="pointer-events:none">${draw(t)}${box(690,440,96,40,DC.tag)+cutWords(738,468,'again',25,-2,'middle')}</g>`,true);
+const dcScene=(draw,bed)=>(bed&&dcAmb(bed,bed),dcShot(9,t=>`<g style="pointer-events:none">${draw(t)}${box(690,440,96,40,DC.tag)+cutWords(738,468,'again',25,-2,'middle')}</g>`,true,bed));
+
+/* ---------- sound: ambience made in the browser, no files ----------
+   Each page names a bed: dcAmb('beach'|'room'|'road') from its play(). It starts when the page opens, keeps going
+   after a shot ends, and fades when the page changes or the tab is hidden. Browsers only allow sound after a tap
+   or a key, so a page opened straight from a link stays quiet until the first one. Nothing runs outside a browser. */
+const DCA={ctx:null,cur:null,page:-1,timer:0,noise:null};
+function dcCtx(){const A=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);if(!A)return null;
+  if(!DCA.ctx){const c=DCA.ctx=new A(),wake=()=>{if(c.state==='suspended'&&!document.hidden)c.resume()};
+    addEventListener('pointerdown',wake);addEventListener('keydown',wake);
+    document.addEventListener('visibilitychange',()=>document.hidden?c.suspend():wake());
+    /* 4 seconds of brown noise (white noise, leaky-integrated), the raw stuff of waves, rooms and roads */
+    const n=c.sampleRate*4,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);let last=0;
+    for(let i=0;i<n;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5}
+    DCA.noise=b;dcDecode(c)}
+  return DCA.ctx}
+function dcNoise(c,type,freq,q=.7){const s=c.createBufferSource();s.buffer=DCA.noise;s.loop=true;s.loopStart=Math.random()*2;
+  const f=c.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;s.connect(f);s.start(0,Math.random()*4);return {s,f}}
+const dcLfo=(c,rate,depth,param,offset=0)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=rate;g.gain.value=depth;o.connect(g);g.connect(param);o.start(c.currentTime+offset);return o};
+/* each bed returns its sources and the gain to fade */
+const DC_BEDS={
+  /* surf: low noise that swells and breaks about every 2.2 s, like the swells on the page, and a little wind */
+  beach(c,out){const a=dcNoise(c,'lowpass',500),g=c.createGain();g.gain.value=.5;a.f.connect(g);g.connect(out);
+    const o1=dcLfo(c,1/2.2,.42,g.gain),o2=dcLfo(c,1/2.2,380,a.f.frequency);
+    const w=dcNoise(c,'bandpass',2400,.6),wg=c.createGain();wg.gain.value=.05;w.f.connect(wg);wg.connect(out);const o3=dcLfo(c,.13,.03,wg.gain);
+    return [a.s,w.s,o1,o2,o3]},
+  /* room tone: a quiet low air and a faint fridge hum */
+  room(c,out){const a=dcNoise(c,'lowpass',260),g=c.createGain();g.gain.value=.16;a.f.connect(g);g.connect(out);
+    const h=c.createOscillator(),hg=c.createGain();h.frequency.value=120;hg.gain.value=.006;h.connect(hg);hg.connect(out);h.start();
+    return [a.s,h]},
+  /* the road: rumble under the car, tyre hiss on top, and a soft push of air each time a pair of trees goes by */
+  road(c,out){const a=dcNoise(c,'lowpass',180),g=c.createGain();g.gain.value=.55;a.f.connect(g);g.connect(out);
+    const s=dcNoise(c,'bandpass',1500,.5),sg=c.createGain();sg.gain.value=.07;s.f.connect(sg);sg.connect(out);
+    const p=dcNoise(c,'bandpass',700,.8),pg=c.createGain();pg.gain.value=.08;p.f.connect(pg);pg.connect(out);
+    const o1=dcLfo(c,9*.16,.08,pg.gain),o2=dcLfo(c,1.3,.04,g.gain);   // nine trees per 1/.16 s, as dcRoad draws them
+    return [a.s,s.s,p.s,o1,o2]},
+};
+function dcAmbStop(){const k=DCA.cur;DCA.cur=null;if(!k)return;const c=DCA.ctx,t=c.currentTime;
+  k.gain.gain.cancelScheduledValues(t);k.gain.gain.setValueAtTime(k.gain.gain.value,t);k.gain.gain.linearRampToValueAtTime(0,t+.5);
+  setTimeout(()=>{k.parts.forEach(p=>{try{p.stop()}catch(_){}});k.gain.disconnect()},700)}
+function dcAmb(name,shot){const c=dcCtx();if(!c)return;dcMusic(shot);const page=typeof idx!=='undefined'?idx:0;
+  if(DCA.cur&&DCA.cur.name===name&&DCA.page===page)return;
+  if(DCA.cur&&DCA.cur.name===name){DCA.page=page;return}   // the next shot in the same room: the tone carries over the cut
+  dcAmbStop();const gain=c.createGain();gain.gain.value=0;gain.connect(c.destination);gain.gain.linearRampToValueAtTime(.22,c.currentTime+.8);   // a bed under the score, not over it
+  DCA.cur={name,gain,parts:DC_BEDS[name](c,gain)};DCA.page=page;
+  if(!DCA.timer)DCA.timer=setInterval(()=>{if(DCA.cur&&typeof idx!=='undefined'&&idx!==DCA.page)dcAmbStop()},150)}
+
+/* ---------- the score: made here, note by note. Nothing from the film; its shape follows the teaser's ----------
+   Measured from the teaser in the browser: a drone on an open fifth (C3 G3 C4) throughout, a soft pulse every 1.25 s,
+   a high D5 coming back every 5 s from the middle on, a low C2 G2 entering at the long grin, and at the title the high
+   note turning to E flat and holding. Here the same build is tied to the pages: each page sets a level, 0 to 4. */
+const DCM={on:false,out:null,tone:null,next:0,beat:0,timer:0,level:0};
+const dcHz=m=>440*Math.pow(2,(m-69)/12);
+function dcVoice(c,type,hz,t,at,hold,rel,peak,dest,detune=0){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=hz;o.detune.value=detune;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+at);g.gain.setValueAtTime(peak,t+at+hold);g.gain.exponentialRampToValueAtTime(.0001,t+at+hold+rel);
+  o.connect(g);g.connect(dest);o.start(t);o.stop(t+at+hold+rel+.1)}
+/* a soft struck note: a sine and its octave falling away, like a felted piano */
+const dcPluck=(c,m,t,peak)=>{dcVoice(c,'sine',dcHz(m),t,.008,.03,2.2,peak,DCM.out);dcVoice(c,'sine',dcHz(m)*2,t,.005,.01,.7,peak*.25,DCM.out)};
+function dcBeat(c,t){const L=DCM.level,b=DCM.beat;
+  if(b%4===0){for(const m of[48,55,60])for(const d of[-6,6])dcVoice(c,'triangle',dcHz(m),t,2,3.2,3,.018,DCM.tone,d);   // the drone, crossfading every 5 s
+    if(L>=3)for(const m of[36,43])dcVoice(c,'sine',dcHz(m),t,1.5,3.5,2.5,.06+L*.01,DCM.out)}                            // the low fifth, from the grin on
+  if(L>=1)dcPluck(c,b%2?60:55,t,.03+L*.004);                                                                          // the pulse
+  if(L>=2&&L<4&&b%4===1)dcVoice(c,'sine',dcHz(74),t,.25,.9,1.6,.024,DCM.tone);                                        // the high D
+  if(L>=4&&b%4===0)dcVoice(c,'triangle',dcHz(75),t,.6,4,1.5,.02,DCM.tone)}                                            // at the title, E flat, held
+/* how far the build has got on each page, by name */
+const DC_LEVEL={beach:0,'her-1':1,'him-1':1,'her-2':1,'him-2':2,'her-3':2,'him-3':2,'her-4':3,room:3,road:4};
+function dcMusic(page){const c=dcCtx();if(!c)return;const L=DC_LEVEL[page]!==undefined?DC_LEVEL[page]:DCM.level;DCM.level=L;
+  if(!DCM.on){DCM.on=true;DCM.out=c.createGain();DCM.out.gain.value=0;DCM.out.connect(c.destination);
+    DCM.tone=c.createBiquadFilter();DCM.tone.type='lowpass';DCM.tone.frequency.value=800;DCM.tone.connect(DCM.out);
+    DCM.next=c.currentTime+.1;DCM.beat=0;
+    DCM.timer=setInterval(()=>{while(DCM.next<c.currentTime+.6){dcBeat(c,DCM.next);DCM.next+=1.25;DCM.beat++}
+      if(typeof idx!=='undefined'&&idx===0)dcMusicStop()},100)}
+  const t=c.currentTime;DCM.out.gain.setTargetAtTime(.5+L*.08,t,.8);DCM.tone.frequency.setTargetAtTime(800+L*300,t,1.2)}
+function dcMusicStop(){if(!DCM.on)return;DCM.on=false;clearInterval(DCM.timer);const c=DCA.ctx,o=DCM.out,t=c.currentTime;
+  o.gain.cancelScheduledValues(t);o.gain.setValueAtTime(o.gain.value,t);o.gain.linearRampToValueAtTime(0,t+1.5);setTimeout(()=>o.disconnect(),1800)}
+
+/* ---------- the voices: data/voices.js, made by make-voices.js ----------
+   A shot says its page's line when its clock reaches `at`; the mouth follows the line's loudness track.
+   The lines are decoded once, the first time sound is allowed. A line stops when the page changes. */
+const dcVoiceOf=page=>typeof DC_VOICES!=='undefined'&&page&&DC_VOICES[page]||null;
+const DCV={bufs:{},cur:null,page:-1,timer:0};
+function dcDecode(c){if(DCV.loading||typeof DC_VOICES==='undefined')return;DCV.loading=true;
+  for(const [k,v] of Object.entries(DC_VOICES))fetch(v.src).then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b)).then(a=>{DCV.bufs[k]=a;if(DCV.want===k&&typeof idx!=='undefined'&&idx===DCV.wantPage)dcSpeak(k)}).catch(()=>{})}
+function dcSpeak(page){const c=dcCtx();if(!c)return;dcDecode(c);const b=DCV.bufs[page];if(!b){DCV.want=page;DCV.wantPage=typeof idx!=='undefined'?idx:0;return}DCV.want=null;   // not decoded yet: say it as soon as it is
+  if(DCV.cur)try{DCV.cur.stop()}catch(_){}
+  const s=c.createBufferSource(),g=c.createGain();g.gain.value=1.1;s.buffer=b;s.connect(g);g.connect(c.destination);s.start();
+  DCV.cur=s;DCV.page=typeof idx!=='undefined'?idx:0;
+  if(!DCV.timer)DCV.timer=setInterval(()=>{if(DCV.cur&&typeof idx!=='undefined'&&idx!==DCV.page){try{DCV.cur.stop()}catch(_){}DCV.cur=null}},100)}

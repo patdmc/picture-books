@@ -1,5 +1,5 @@
 ({
   bg: DCX.sky,
-  play(){return dcScene(dcBeach)},
+  play(){return dcScene(dcBeach,'beach')},
   draw(){return dcAgain()},
 })
