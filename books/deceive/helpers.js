@@ -189,3 +189,8 @@ function dcSpeak(page){const c=dcCtx();if(!c)return;dcDecode(c);const b=DCV.bufs
   const s=c.createBufferSource(),g=c.createGain();g.gain.value=1.1;s.buffer=b;s.connect(g);g.connect(c.destination);s.start();
   DCV.cur=s;DCV.page=typeof idx!=='undefined'?idx:0;
   if(!DCV.timer)DCV.timer=setInterval(()=>{if(DCV.cur&&typeof idx!=='undefined'&&idx!==DCV.page){try{DCV.cur.stop()}catch(_){}DCV.cur=null}},100)}
+
+/* the studio card over the beach: B25, cut from white card in a tall serif, fading in and settling */
+function dcLogo(t){const u=clamp((t-.3)/1.2,0,1),y=290+(1-u)*10;
+  return `<g opacity="${f2(u)}"><text x="402" y="${f(y+5)}" text-anchor="middle" font-size="190" font-family="Didot,'Bodoni 72',Georgia,serif" font-weight="700" letter-spacing="-6" fill="#000" opacity=".22">B25</text>`
+    +`<text x="400" y="${f(y)}" text-anchor="middle" font-size="190" font-family="Didot,'Bodoni 72',Georgia,serif" font-weight="700" letter-spacing="-6" fill="#fbf8f0">B25</text></g>`}
