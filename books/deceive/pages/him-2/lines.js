@@ -1,4 +1,4 @@
 ({
   cap: 'Okay.',
-  hint: 'Tap “again” to play the shot again.',
+  hint: 'The page turns by itself after the line.',
 })

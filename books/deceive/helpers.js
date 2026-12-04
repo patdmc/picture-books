@@ -54,7 +54,8 @@ const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,470,240,
 const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,330,250,8,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,740,300,11,t),false,o.page));
 
 /* the again card sits on the speaker's side, clear of the soft shoulder in front */
-const dcAgain=(x=690)=>hot('Play the shot again',box(x,440,96,40,DC.tag)+cutWords(x+48,468,'again',25,-2,'middle'));
+/* no again card: the page replays when it is opened, and turns itself after its line */
+const dcAgain=()=>'';
 
 /* ---------- the rest of the teaser: the beach it opens on, the room, and the road it ends on ---------- */
 const DCX={sky:'#cfe0e6',sea:'#7f9ea3',sea2:'#6b8c92',foam:'#eef1ec',sand:'#b7a58a',wet:'#8f8270',canvas:'#e7dcc6',canvas2:'#c9bba0',pole:'#6d5b48',
@@ -106,7 +107,7 @@ function dcRoad(t,title){const vx=400,hz=250;let g=box(-10,-10,820,270,DCX.sky);
   return g}
 /* a full-frame scene that loops. It covers the page, so clicks pass through it to the again card drawn under it,
    and a copy of the card is laid on top where it can be seen. */
-const dcScene=(draw,bed)=>(bed&&dcAmb(bed,bed),dcShot(9,t=>`<g style="pointer-events:none">${draw(t)}${box(690,440,96,40,DC.tag)+cutWords(738,468,'again',25,-2,'middle')}</g>`,true,bed));
+const dcScene=(draw,bed)=>(bed&&dcAmb(bed,bed),dcShot(9,t=>`<g style="pointer-events:none">${draw(t)}</g>`,true,bed));
 
 /* ---------- sound: ambience made in the browser, no files ----------
    Each page names a bed: dcAmb('beach'|'room'|'road') from its play(). It starts when the page opens, keeps going

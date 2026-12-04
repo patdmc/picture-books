@@ -74,13 +74,16 @@ function cutFace(x,y,r,F,skin,G){const ey=y-r*.12;let e='';
         ?circ(ix,iy,ir,F.rim||'#1f3d66')+circ(ix,iy,ir*.84,F.iris)+poly([[ix-ir*.6,iy+ir*.2],[ix,iy+ir*.72],[ix+ir*.6,iy+ir*.2],[ix,iy+ir*.42]],F.fleck||'#8fc0e8')+circ(ix,iy,ir*.5,C.ink)
         :circ(ex+F.px*r*.11*b,ey+F.py*r*.11*b,r*.12/Math.sqrt(b),C.ink));
       if(F.lid>.08){const R=r*.3*b,c=-R+2*R*F.lid,a=Math.asin(clamp(c/R,-1,1)),cap=[];for(let i=0;i<=8;i++){const t=Math.PI-a+(Math.PI+2*a)*i/8;cap.push([ex+Math.cos(t)*R,ey+Math.sin(t)*R])}e+=poly(cap,skin)}}}
+  /* freckles: a colour; a scatter of dots over the nose and both cheeks. Faces without it draw as before. */
+  const k=r/17.5;let fx='';
+  if(F.freckles)for(const[dx,dy,rr]of[[-11,3.6,.55],[-9,5.2,.5],[-7.4,3.2,.45],[-10,6.8,.4],[-2,2.4,.4],[1.6,3,.4],[7.6,3.4,.45],[9.6,5,.5],[11.2,3.4,.55],[8.4,6.8,.4]])fx+=circ(x+dx*k,y+dy*k,rr*.75*k,F.freckles);
   const w=r*.35*F.wide,my=y+r*(.45-F.smile*.1),c=F.smile*r*.35;
   let m;
   if(F.open>.06){const ry=r*.06+F.open*r*.28,rx=Math.max(w,r*.1),cx=x,cy=y+r*.5,ring=[];for(let i=0;i<=9;i++){const a=-1.9+i/9*6.6;ring.push([cx+Math.cos(a)*rx*(1+i*.006),cy+Math.sin(a)*ry])}
     m=`<ellipse cx="${f2(cx)}" cy="${f2(cy)}" rx="${f2(rx*.97)}" ry="${f2(ry*.97)}" fill="${C.ink}" opacity=".92"/>`+cutPen(ring,r*.055,6)}
   else m=cutPen([[x-w,my+c*.02],[x-w*.66,my+c*.28],[x-w*.3,my+c*.45],[x+w*.06,my+c*.5],[x+w*.42,my+c*.41],[x+w*.74,my+c*.22],[x+w*1.02,my-c*.06-r*.012]],r*.062,2);
   const pad=`<rect x="${f(x-r*.6)}" y="${f(y+r*.22)}" width="${f(r*1.2)}" height="${f(r*.55)}" fill="#000" opacity="0"/>`;
-  return G('eyes','Move the eyes',e)+G('mouth','Move the mouth',(G.on?pad:'')+m)}
+  return fx+G('eyes','Move the eyes',e)+G('mouth','Move the mouth',(G.on?pad:'')+m)}
 function cutHair(cut,c,part){const P=pts=>poly(pts,c);if(cut==='none')return '';
   if(part==='back'){
     if(cut==='long')return P([[-19,-128],[-12,-140],[1,-145],[13,-141],[20,-129],[23,-97],[10,-94],[-13,-93],[-25,-96]]);

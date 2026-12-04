@@ -12,4 +12,5 @@
   'puppet-moves',
   'friday-deploy',
   'deceive',
+  'fleece',
 ])

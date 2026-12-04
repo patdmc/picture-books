@@ -1,4 +1,4 @@
 ({
   cap: 'You’re being real right now?',
-  hint: 'Tap “again” to play the shot again.',
+  hint: 'The page turns by itself after the line.',
 })

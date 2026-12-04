@@ -198,11 +198,16 @@ function copyDir(from, to, map) {
   }
 }
 
-function init([slug, title]) {
-  if (!slug || !title) die('usage: picture-book init <slug> "<Title>"');
+/* --template <name>: start from engine/template/<name> (a whole story to recast) instead of the blank book */
+function init(args) {
+  const ti = args.indexOf('--template'), tpl = ti >= 0 ? args[ti + 1] : 'book', [slug, title] = args.filter((a, i) => !a.startsWith('--') && !(ti >= 0 && i === ti + 1));
+  if (!slug || !title) die('usage: picture-book init <slug> "<Title>" [--template you-can-see-everything]');
+  const from = path.join(ENG, 'template', tpl);
+  if (!fs.existsSync(path.join(from, 'book.config.js'))) die(`no story template at engine/template/${tpl}`);
   const dir = path.join(BOOKS, slug);
   if (fs.existsSync(dir)) die(`books/${slug} already exists`);
-  copyDir(path.join(ENG, 'template/book'), dir, { TITLE: title.replace(/'/g, '’') });
+  copyDir(from, dir, { TITLE: title.replace(/'/g, '’') });
+  if (fs.existsSync(path.join(from, 'README.md'))) console.log(`From the ${tpl} template: see books/${slug}/README.md.`);
   console.log(`books/${slug}/ created. Add '${slug}' to books/shelf.js when it is ready to appear on the site.`);
 }
 
@@ -231,7 +236,7 @@ if (require.main === module) {
     else if (cmd === 'render') require('./render.js').render(args, { loadBook, ENG, ROOT });
     else if (cmd === 'world') console.log(require('./world.js').world(args, { loadBook, RUNTIME, ENG, ROOT, renderSets, renderFiles }));
     else if (cmd === 'sprite') console.log(require('./sprite.js').sprite(args, path.join(ENG, 'runtime/casts')));
-    else { console.log('usage: picture-book <init <slug> "<Title>" | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | world <slug> <page> | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | layers-from <slug> <scene> [--redo id] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
+    else { console.log('usage: picture-book <init <slug> "<Title>" [--template you-can-see-everything] | new <slug> <page> [--sheet] | build [slug...|--all] [--artifact|--pages] | check [slug...|--all] | world <slug> <page> | contact <slug> [--taps N] | sprite <cast> <name> <image> [--layer] | render <slug> <page> [--still T] [--samples N] [--layers] | layers-from <slug> <scene> [--redo id] | edit [--port N]>'); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error('error: ' + (e instanceof PBError ? e.message : (e.stack || e)));
     process.exit(1);
