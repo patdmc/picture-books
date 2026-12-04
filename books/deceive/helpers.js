@@ -39,12 +39,17 @@ function dcClose(who,hx,hy,s,o,t){const w=o.wobble||1,lid=dcBlink(t,o.blinks||3.
 const dcShoulder=(who,hx,hy,s,t)=>`<g filter="url(#dcSoft)">`+dev(hx,hy+117*s,s,DEVS[0],{wear:{...who,skin:'#6a4128'},back:true,tilt:Math.sin(t*.7)*1.2,lean:0})+'</g>';
 const dcDefs=`<defs><filter id="dcSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/><feColorMatrix type="matrix" values=".72 0 0 0 0  0 .66 0 0 0  0 0 .62 0 0  0 0 0 1 0"/></filter></defs>`;
 
+/* auto-advance: DC_AUTO seconds after a line ends, turn to the next page. Turning by hand, or playing the
+   shot again, cancels the pending turn (only the newest timer counts, and only on the page that set it). */
+const DC_AUTO=2.5;let dcAutoTok=0;
+function dcAutoNext(dur){if(typeof setTimeout==='undefined'||typeof go!=='function'||typeof idx==='undefined')return;
+  const tok=++dcAutoTok,at=idx;setTimeout(()=>{if(tok===dcAutoTok&&idx===at&&idx<SC.length-1)go(idx+1,1)},(dur+DC_AUTO)*1000)}
 /* one shot as a play(): len seconds, then it holds. A looping shot keeps moving while the page is open
    (its lines still play once); with reduced motion it shows its first picture. */
 function dcShot(len,draw,loop,page){const V=dcVoiceOf(page);let prev=-1;if(V)len=Math.max(len,V.at+V.dur+.6);
   return {end:loop?Infinity:len,draw:t=>{t=loop?(isFinite(t)?t:0):Math.min(t,len);
     if(V&&(t<prev||prev<0)&&t<V.at)prev=-1;   // started again: the line can play again
-    if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur)dcSpeak(page);prev=t;return dcDefs+draw(t)}}}
+    if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur){dcSpeak(page);dcAutoNext(V.dur)}prev=t;return dcDefs+draw(t)}}}
 const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,470,240,8,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:{iris:'#3f7fc4',rim:'#1c3a63',fleck:'#9cc8ee'},...o},t)+dcShoulder(DC_HIM,70,310,11,t),true,o.page));
 const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,330,250,8,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,740,300,11,t),false,o.page));
 
