@@ -9,8 +9,8 @@ const fs = require('fs'), path = require('path'), os = require('os'), { execFile
 
 const MAC = process.argv.includes('--mac');
 const KOKORO_DIR = (process.env.KOKORO_DIR || path.join(os.homedir(), '.local/share/kokoro-tts'));
-/* who: [voice, speed]. Kokoro: 'her' is Joe here: am_michael, steady and sure of himself, am_fenrir a rougher American man. */
-const VOICES = MAC ? { her: ['Samantha', 165], him: ['Reed (English (US))', 150] } : { her: ['am_michael', 0.88], him: ['am_fenrir', 0.95] };
+/* who: [voice, speed]. Kokoro: 'her' is Joe here: am_echo, am_fenrir a rougher American man. */
+const VOICES = MAC ? { her: ['Samantha', 165], him: ['Reed (English (US))', 150] } : { her: ['am_echo', 0.88], him: ['am_fenrir', 0.95] };
 /* Silence between sentences, in seconds: each sentence is said on its own and the pieces are joined with this gap.
    A line's own 4th field overrides it. */
 const PAUSE = { her: 1.3, him: 0 };   // Joe takes his time
