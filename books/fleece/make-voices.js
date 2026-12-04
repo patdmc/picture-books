@@ -27,7 +27,7 @@ const LINES = {
 };
 
 /* SAY: words the voice gets wrong, respelled for it. The caption keeps the real spelling. */
-const SAY = { reason: 'ree son' };
+const SAY = { reason: 'reez un' };
 const say = w => Object.entries(SAY).reduce((a, [k, v]) => a.replace(new RegExp(`\\b${k}\\b`, 'gi'), v), w);
 const dir = __dirname, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deceive-voices-')), out = {};
 /* say one piece of a line to a file */

@@ -7,7 +7,8 @@
    Timing: a page with a voice line lasts until the line ends plus the book's auto-advance pause (DC_AUTO_AFTER[who],
    else DC_AUTO, else 2.5 s); a silent shot runs its own length plus a second; a still page holds HOLD seconds.
    VIDEO is set true in the page before drawing, so a book can leave out its on-screen controls.
-   Sound: voices only. The score and room tone are made live in the browser and are not in the video. */
+   Sound: if the book defines SOUNDTRACK(pages), its whole mix (rendered offline in the page) is used; else the
+   voice lines alone. */
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), { spawn, execFileSync } = require('child_process');
 
 const args = process.argv.slice(2), slug = args.find(a => !a.startsWith('--'));
@@ -51,7 +52,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await load(0);
   const book = await js(`({n:SC.length,voices:typeof DC_VOICES!=='undefined'?DC_VOICES:{},auto:typeof DC_AUTO!=='undefined'?DC_AUTO:2.5,after:typeof DC_AUTO_AFTER!=='undefined'?DC_AUTO_AFTER:{}})`);
 
-  let frame = 0, clock = 0; const lines = [];
+  let frame = 0, clock = 0; const lines = [], timeline = [];
   const shoot = async (clip, n) => { const r = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 92, clip });
     const buf = Buffer.from(r.data, 'base64'); for (let k = 0; k < n; k++) fs.writeFileSync(path.join(frames, String(frame++).padStart(5, '0') + '.jpg'), buf) };
   for (let i = 0; i < book.n; i++) {
@@ -69,21 +70,32 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     if (!p.play) await shoot(clip, n);
     else for (let k = 0; k < n; k++) { await js(`document.getElementById('actors').innerHTML=__cast.draw(${k / FPS})`); await shoot(clip, 1) }
     console.log(`page ${String(i).padStart(2)} ${String(key).padEnd(6)} ${len.toFixed(2)}s`);
+    timeline.push({ name: key, start: clock, len: n / FPS });
     clock += n / FPS;
   }
+  /* the book's own soundtrack (beds, score, voices) if it has one, rendered offline in the page; else voices only */
+  console.log('soundtrack...');
+  /* the WAV is tens of MB of base64: kept in the page and read across in pieces, since one DevTools reply that size stalls */
+  const t0 = Date.now(), size = await js(`typeof SOUNDTRACK==='function'?SOUNDTRACK(${JSON.stringify(timeline)}).then(b=>(window.__track=b).length):0`);
+  let track = '';
+  for (let i = 0; i < size; i += 4e6) track += await js(`window.__track.slice(${i},${i + 4e6})`);
+  track = track || null;
+  console.log(track ? `soundtrack: ${(track.length / 1.37e6).toFixed(1)} MB in ${((Date.now() - t0) / 1000).toFixed(1)}s` : 'no SOUNDTRACK: voices only');
   ws.close(); chrome.kill(); server.close();
 
   /* the voices, each at its place on the timeline, over silence the length of the video */
   const audio = path.join(tmp, 'voices.wav'), ins = [], fl = [];
+  if (track) fs.writeFileSync(audio, Buffer.from(track, 'base64')); else {
   lines.forEach((l, j) => { const f = path.join(tmp, `v${j}.mp3`); fs.writeFileSync(f, Buffer.from(l.src.split(',')[1], 'base64')); ins.push('-i', f);
     const ms = Math.round(l.at * 1000); fl.push(`[${j + 1}:a]aresample=44100,adelay=${ms}|${ms}[a${j}]`) });
   const mix = `${fl.join(';')}${fl.length ? ';' : ''}[0:a]${lines.map((_, j) => `[a${j}]`).join('')}amix=inputs=${lines.length + 1}:normalize=0:duration=first[out]`;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-t', String(clock), '-i', 'anullsrc=r=44100:cl=stereo', ...ins, '-filter_complex', mix, '-map', '[out]', audio]);
+  }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg'), '-i', audio,
     '-vf', `scale=${WIDTH}:-2:flags=lanczos,fps=24`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', OUT]);
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`${OUT}  ${clock.toFixed(1)}s, ${frame} frames, ${lines.length} lines`);
+  console.log(`${OUT}  ${clock.toFixed(1)}s, ${frame} frames, ${lines.length} lines, sound: ${track ? 'the book\'s soundtrack' : 'voices only'}`);
 
 })().catch(e => { console.error(e.message || e); process.exit(1) });

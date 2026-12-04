@@ -219,3 +219,34 @@ function dcSpeak(page){const c=dcCtx();if(!c)return;dcDecode(c);const b=DCV.bufs
 function dcLogo(t){const u=clamp((t-.3)/1.2,0,1),y=290+(1-u)*10;
   return `<g opacity="${f2(u)}"><text x="402" y="${f(y+5)}" text-anchor="middle" font-size="190" font-family="Didot,'Bodoni 72',Georgia,serif" font-weight="700" letter-spacing="-6" fill="#000" opacity=".22">B25</text>`
     +`<text x="400" y="${f(y)}" text-anchor="middle" font-size="190" font-family="Didot,'Bodoni 72',Georgia,serif" font-weight="700" letter-spacing="-6" fill="#fbf8f0">B25</text></g>`}
+
+/* ---------- the soundtrack, for a video ----------
+   engine/cli/video.js calls SOUNDTRACK with the video's page timeline ([{name, start, len}], seconds) and gets back
+   the whole mix as a 16-bit stereo WAV in base64: the same beds, score and voices the pages play live, rendered
+   offline so they land exactly on the cuts. A bed runs across consecutive pages in the same place, as it does live. */
+async function SOUNDTRACK(pages){
+  const sr=44100,end=pages.reduce((a,p)=>Math.max(a,p.start+p.len),0),c=new OfflineAudioContext(2,Math.ceil(sr*end),sr);
+  const n=sr*4,nb=c.createBuffer(1,n,sr),d=nb.getChannelData(0);let last=0;
+  for(let i=0;i<n;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5}DCA.noise=nb;
+  /* beds: .8 s in, .5 s out, carried over a cut into the same place */
+  const bedOf=p=>p.name==='cover'?null:DC_BEDS[p.name]?p.name:'room',runs=[];
+  for(const p of pages){const k=bedOf(p),r=runs[runs.length-1];if(r&&r.k===k)r.end=p.start+p.len;else runs.push({k,start:p.start,end:p.start+p.len})}
+  for(const r of runs){if(!r.k)continue;const g=c.createGain();g.gain.setValueAtTime(0,0);g.gain.setValueAtTime(0,r.start);
+    g.gain.linearRampToValueAtTime(.22,r.start+.8);g.gain.setValueAtTime(.22,Math.max(r.start+.8,r.end-.5));g.gain.linearRampToValueAtTime(0,r.end);g.connect(c.destination);DC_BEDS[r.k](c,g)}
+  /* the score: from the first page after the cover, a beat every 1.25 s, the build set by each page; it fades at the end */
+  const live=pages.filter(p=>p.name!=='cover'),m0=live.length?live[0].start:0,levelAt=t=>{let L=0;for(const p of live)if(p.start<=t)L=DC_LEVEL[p.name]??L;return L};
+  DCM.out=c.createGain();DCM.out.gain.value=0;DCM.out.connect(c.destination);
+  DCM.tone=c.createBiquadFilter();DCM.tone.type='lowpass';DCM.tone.frequency.value=800;DCM.tone.connect(DCM.out);
+  for(const p of live){const L=DC_LEVEL[p.name]??0;DCM.out.gain.setTargetAtTime(.5+L*.08,p.start,.8);DCM.tone.frequency.setTargetAtTime(800+L*300,p.start,1.2)}
+  DCM.out.gain.setTargetAtTime(0,end-1.6,.4);
+  DCM.beat=0;for(let t=m0+.1;t<end-1;t+=1.25){DCM.level=levelAt(t);dcBeat(c,t);DCM.beat++}
+  /* the voices, at the same level as live */
+  if(typeof DC_VOICES!=='undefined')for(const p of pages){const V=DC_VOICES[p.name];if(!V)continue;
+    const s=c.createBufferSource(),g=c.createGain();g.gain.value=1.1;s.buffer=await c.decodeAudioData(await (await fetch(V.src)).arrayBuffer());
+    s.connect(g);g.connect(c.destination);s.start(p.start+V.at)}
+  const out=await c.startRendering(),L=out.getChannelData(0),R=out.getChannelData(1),N=L.length,buf=new ArrayBuffer(44+N*4),v=new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+N*4,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,N*4,true);
+  for(let i=0,o=44;i<N;i++,o+=4){v.setInt16(o,clamp(L[i],-1,1)*32767,true);v.setInt16(o+2,clamp(R[i],-1,1)*32767,true)}
+  let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
