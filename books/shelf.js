@@ -11,4 +11,5 @@
   'town-wall',
   'puppet-moves',
   'friday-deploy',
+  'deceive',
 ])

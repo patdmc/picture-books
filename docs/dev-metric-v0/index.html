@@ -1238,8 +1238,11 @@ const cutSheet=inner=>`<g class="solid${stc()} layer d1">${inner}</g>`;
 function cutFace(x,y,r,F,skin,G){const ey=y-r*.12;let e='';
   for(const s of[-1,1]){const ex=x+s*r*.4;
     if(F.lid>.85)e+=cutPen([[ex-r*.21,ey-r*.02],[ex-r*.02,ey+r*.06],[ex+r*.21,ey-r*.03]],r*.06,s+4);
-    else{e+=circ(ex,ey,r*.27,C.white)+circ(ex+F.px*r*.11,ey+F.py*r*.11,r*.12,C.ink);
-      if(F.lid>.08){const R=r*.3,c=-R+2*R*F.lid,a=Math.asin(clamp(c/R,-1,1)),cap=[];for(let i=0;i<=8;i++){const t=Math.PI-a+(Math.PI+2*a)*i/8;cap.push([ex+Math.cos(t)*R,ey+Math.sin(t)*R])}e+=poly(cap,skin)}}}
+    else{const ix=ex+F.px*r*.08,iy=ey+F.py*r*.08,ir=r*.2,b=F.bulge||1;   // bulge: whites b times as big, the pupil a pinpoint in them
+      e+=circ(ex,ey,r*.27*b,C.white)+(F.iris   // iris: a coloured eye with a dark rim, a paler fleck below and a big pupil
+        ?circ(ix,iy,ir,F.rim||'#1f3d66')+circ(ix,iy,ir*.84,F.iris)+poly([[ix-ir*.6,iy+ir*.2],[ix,iy+ir*.72],[ix+ir*.6,iy+ir*.2],[ix,iy+ir*.42]],F.fleck||'#8fc0e8')+circ(ix,iy,ir*.5,C.ink)
+        :circ(ex+F.px*r*.11*b,ey+F.py*r*.11*b,r*.12/Math.sqrt(b),C.ink));
+      if(F.lid>.08){const R=r*.3*b,c=-R+2*R*F.lid,a=Math.asin(clamp(c/R,-1,1)),cap=[];for(let i=0;i<=8;i++){const t=Math.PI-a+(Math.PI+2*a)*i/8;cap.push([ex+Math.cos(t)*R,ey+Math.sin(t)*R])}e+=poly(cap,skin)}}}
   const w=r*.35*F.wide,my=y+r*(.45-F.smile*.1),c=F.smile*r*.35;
   let m;
   if(F.open>.06){const ry=r*.06+F.open*r*.28,rx=Math.max(w,r*.1),cx=x,cy=y+r*.5,ring=[];for(let i=0;i<=9;i++){const a=-1.9+i/9*6.6;ring.push([cx+Math.cos(a)*rx*(1+i*.006),cy+Math.sin(a)*ry])}
