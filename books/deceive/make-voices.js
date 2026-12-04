@@ -9,25 +9,43 @@ const fs = require('fs'), path = require('path'), os = require('os'), { execFile
 
 const MAC = process.argv.includes('--mac');
 const KOKORO_DIR = (process.env.KOKORO_DIR || path.join(os.homedir(), '.local/share/kokoro-tts'));
-/* who: [voice, speed]. Kokoro: af_heart is its warmest American woman, am_michael a steady American man. */
-const VOICES = MAC ? { her: ['Samantha', 165], him: ['Reed (English (US))', 150] } : { her: ['af_heart', 1.0], him: ['am_michael', 0.95] };
-/* page: [who, starts at (s), words]. Keep the words in step with each page's lines.js caption. */
+/* who: [voice, speed]. Kokoro: af_aoede is a soft American woman, slowed, am_fenrir a rougher American man. */
+const VOICES = MAC ? { her: ['Samantha', 165], him: ['Reed (English (US))', 150] } : { her: ['af_aoede', 0.8], him: ['am_fenrir', 0.95] };
+/* Silence between sentences, in seconds: each sentence is said on its own and the pieces are joined with this gap.
+   A line's own 4th field overrides it. */
+const PAUSE = { her: 0.7, him: 0 };
+/* page: [who, starts at (s), words, pause?]. Keep the words in step with each page's lines.js caption. */
 const LINES = {
   beach: ['her', 1.0, 'I am not that kind of person. I promise you.'],
   'her-1': ['her', 0.3, 'I have nothing to hide from you. Of course I am not lying to you.'],
-  'him-1': ['him', 0.2, 'I am talking to you as one person to another. Hm?'],
+  'him-1': ['him', 0.2, 'I am talking to you as one person to another.'],
   'her-2': ['her', 1.0, 'Why would I deceive you? I would have no reason to.'],
   'him-2': ['him', 0.9, 'Okay.'],
   'her-3': ['her', 0.6, 'All right.'],
-  'him-3': ['him', 1.5, 'Are you being real with me right now?'],
+  'him-3': ['him', 1.5, 'Um... Are you being real with me right now? Okay.', 0.6],
   'her-4': ['her', 0.6, 'I am always real.'],
 };
 
 const dir = __dirname, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deceive-voices-')), out = {};
-for (const [page, [who, at, words]] of Object.entries(LINES)) {
-  const [voice, rate] = VOICES[who], aiff = path.join(tmp, page + (MAC ? '.aiff' : '.wav')), mp3 = path.join(tmp, page + '.mp3');
-  if (MAC) execFileSync('say', ['-v', voice, '-r', String(rate), '-o', aiff, words]);
-  else execFileSync(path.join(KOKORO_DIR, '.venv/bin/python'), [path.join(dir, 'kokoro_say.py'), voice, String(rate), aiff, words]);
+/* say one piece of a line to a file */
+function sayTo(file, voice, rate, words) {
+  if (MAC) execFileSync('say', ['-v', voice, '-r', String(rate), '-o', file, words]);
+  else execFileSync(path.join(KOKORO_DIR, '.venv/bin/python'), [path.join(dir, 'kokoro_say.py'), voice, String(rate), file, words]);
+}
+for (const [page, [who, at, words, gap]] of Object.entries(LINES)) {
+  const [voice, rate] = VOICES[who], aiff = path.join(tmp, page + '.wav'), mp3 = path.join(tmp, page + '.mp3');
+  const pause = gap ?? PAUSE[who], parts = pause > 0 ? words.match(/[^.?!]+[.?!]+/g).map(x => x.trim()) : [words];
+  /* each sentence on its own, resampled to one format, then joined with silence between */
+  const pieces = parts.map((w, i) => { const raw = path.join(tmp, `${page}-${i}-raw${MAC ? '.aiff' : '.wav'}`), wav = path.join(tmp, `${page}-${i}.wav`);
+    sayTo(raw, voice, rate, w); execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-ac', '1', '-ar', '24000', wav]); return wav });
+  if (pieces.length === 1) fs.copyFileSync(pieces[0], aiff);
+  else {
+    const sil = path.join(tmp, 'silence.wav');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(pause), sil]);
+    const list = path.join(tmp, page + '.txt');
+    fs.writeFileSync(list, pieces.flatMap((f, i) => i ? [sil, f] : [f]).map(f => `file '${f}'`).join('\n'));
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', aiff]);
+  }
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', aiff, '-ac', '1', '-ar', '22050', '-b:a', '40k', mp3]);
   const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', aiff, '-f', 's16le', '-ac', '1', '-ar', '12000', '-'], { maxBuffer: 1 << 26 });
   const n = pcm.length / 2, rms = [];
