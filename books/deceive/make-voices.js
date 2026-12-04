@@ -16,14 +16,14 @@ const VOICES = MAC ? { her: ['Samantha', 165], him: ['Reed (English (US))', 150]
 const PAUSE = { her: 0.7, him: 0 };
 /* page: [who, starts at (s), words, pause?]. Keep the words in step with each page's lines.js caption. */
 const LINES = {
-  beach: ['her', 1.0, 'I am not that kind of person. I promise you.'],
-  'her-1': ['her', 0.3, 'I have nothing to hide from you. Of course I am not lying to you.'],
-  'him-1': ['him', 0.2, 'I am talking to you as one person to another.'],
-  'her-2': ['her', 1.0, 'Why would I deceive you? I would have no reason to.'],
+  beach: ['her', 1.0, 'I\'m not that person. I can promise you that.'],
+  'her-1': ['her', 0.3, 'I don\'t have anything to deceive you on. Of course I\'m not deceiving you.'],
+  'him-1': ['him', 0.2, 'I\'m engaging with you as a human being. Hm?'],
+  'her-2': ['her', 1.0, 'Why would I deceive you? There\'s no... there\'s no reason for me to do that.'],
   'him-2': ['him', 0.9, 'Okay.'],
-  'her-3': ['her', 0.6, 'All right.'],
-  'him-3': ['him', 1.5, 'Um... Are you being real with me right now? Okay.', 0.6],
-  'her-4': ['her', 0.6, 'I am always real.'],
+  'her-3': ['her', 0.6, 'All right. Okay, good chat.'],
+  'him-3': ['him', 1.5, 'You\'re being real right now?'],
+  'her-4': ['her', 0.6, 'I\'m always being real.'],
 };
 
 const dir = __dirname, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deceive-voices-')), out = {};

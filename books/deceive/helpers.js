@@ -35,7 +35,7 @@ function dcClose(who,hx,hy,s,o,t){const w=o.wobble||1,lid=dcBlink(t,o.blinks||3.
   const J=o.jitter||0,k=Math.floor(t*3+h(Math.floor(t*1.5),2,9)*.9),dart=J?{px:clamp((o.face&&o.face.px!==undefined?o.face.px:o.look||0)+h(k,5,1)*J,-1.4,1.4),py:clamp(((o.face||{}).py||0)+h(k,6,2)*J*.7,-1.2,1.2)}:{};
   const face={...(o.eyes||{}),...o.face,...dart,...(on?{open:m.open*(V?1:.8),wide:m.wide}:{}),...(lid?{lid:Math.max(lid,(o.face||{}).lid||0)}:{})};
   return dev(hx,gy,s,DEVS[0],{wear:who,look:o.look,lean:rock,tilt:(o.tilt||0)+sway,face})+(who===DC_HIM?dcPhones(hx,gy,s):'')}
-/* the listener: the back of a head, big, dark and out of focus, cut off by the frame */
+/* the listener: the back of a head, big, dark and out of focus, cut off by the frame; always drawn last, in front of the speaker */
 const dcShoulder=(who,hx,hy,s,t)=>`<g filter="url(#dcSoft)">`+dev(hx,hy+117*s,s,DEVS[0],{wear:{...who,skin:'#6a4128'},back:true,tilt:Math.sin(t*.7)*1.2,lean:0})+'</g>';
 const dcDefs=`<defs><filter id="dcSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/><feColorMatrix type="matrix" values=".72 0 0 0 0  0 .66 0 0 0  0 0 .62 0 0  0 0 0 1 0"/></filter></defs>`;
 
@@ -45,7 +45,7 @@ function dcShot(len,draw,loop,page){const V=dcVoiceOf(page);let prev=-1;if(V)len
   return {end:loop?Infinity:len,draw:t=>{t=loop?(isFinite(t)?t:0):Math.min(t,len);
     if(V&&(t<prev||prev<0)&&t<V.at)prev=-1;   // started again: the line can play again
     if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur)dcSpeak(page);prev=t;return dcDefs+draw(t)}}}
-const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcShoulder(DC_HIM,70,310,11,t)+dcClose(DC_HER,470,240,8,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:{iris:'#3f7fc4',rim:'#1c3a63',fleck:'#9cc8ee'},...o},t),true,o.page));
+const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,470,240,8,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:{iris:'#3f7fc4',rim:'#1c3a63',fleck:'#9cc8ee'},...o},t)+dcShoulder(DC_HIM,70,310,11,t),true,o.page));
 const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,330,250,8,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,740,300,11,t),false,o.page));
 
 /* the again card sits on the speaker's side, clear of the soft shoulder in front */

@@ -1,4 +1,4 @@
 ({
-  cap: 'Um… Are you being real with me right now? Okay.',
+  cap: 'You’re being real right now?',
   hint: 'Tap “again” to play the shot again.',
 })

@@ -1,4 +1,4 @@
 ({
-  cap: 'I am not that kind of person. I promise you.',
+  cap: 'I’m not that person. I can promise you that.',
   hint: 'Tap “again” to start it over, or turn the page.',
 })

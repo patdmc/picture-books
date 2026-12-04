@@ -1,4 +1,4 @@
 ({
-  cap: 'I have nothing to hide from you. Of course I am not lying to you.',
+  cap: 'I don’t have anything to deceive you on. Of course I’m not deceiving you.',
   hint: 'Tap “again” to play the shot again.',
 })
