@@ -43,9 +43,9 @@ const dcDefs=`<defs><filter id="dcSoft" x="-20%" y="-20%" width="140%" height="1
 
 /* auto-advance: DC_AUTO seconds after a line ends, turn to the next page. Turning by hand, or playing the
    shot again, cancels the pending turn (only the newest timer counts, and only on the page that set it). */
-const DC_AUTO=2.5;let dcAutoTok=0;
-function dcAutoNext(dur){if(typeof setTimeout==='undefined'||typeof go!=='function'||typeof idx==='undefined')return;
-  const tok=++dcAutoTok,at=idx;setTimeout(()=>{if(tok===dcAutoTok&&idx===at&&idx<SC.length-1)go(idx+1,1)},(dur+DC_AUTO)*1000)}
+const DC_AUTO=2.5,DC_AUTO_AFTER={her:4.5};let dcAutoTok=0;   // Joe's shots ('her') hold longer before the turn
+function dcAutoNext(dur,who){if(typeof setTimeout==='undefined'||typeof go!=='function'||typeof idx==='undefined')return;
+  const tok=++dcAutoTok,at=idx;setTimeout(()=>{if(tok===dcAutoTok&&idx===at&&idx<SC.length-1)go(idx+1,1)},(dur+(DC_AUTO_AFTER[who]??DC_AUTO))*1000)}
 /* the trade: this page's row cut from the league's trade log (data/trades.js), as a taped paper clipping that
    slides up from below the frame at 0.6 s and stays. It sits low, on the listener's side, clear of the again card. */
 function dcTrade(page,t){const T=typeof DC_TRADES!=='undefined'&&DC_TRADES[page];if(!T)return '';
@@ -62,7 +62,7 @@ function dcTrade(page,t){const T=typeof DC_TRADES!=='undefined'&&DC_TRADES[page]
 function dcShot(len,draw,loop,page){const V=dcVoiceOf(page);let prev=-1;if(V)len=Math.max(len,V.at+V.dur+.6);
   return {end:loop?Infinity:len,draw:t=>{t=loop?(isFinite(t)?t:0):Math.min(t,len);
     if(V&&(t<prev||prev<0)&&t<V.at)prev=-1;   // started again: the line can play again
-    if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur){dcSpeak(page);dcAutoNext(V.dur)}prev=t;return dcDefs+draw(t)+dcTrade(page,t)}}}
+    if(V&&prev<V.at&&t>=V.at&&t<V.at+V.dur){dcSpeak(page);dcAutoNext(V.dur,V.who)}prev=t;return dcDefs+draw(t)+dcTrade(page,t)}}}
 const dcHer=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HER,480,186,6,{look:-1,tilt:-3,wobble:2.6,blinks:2.2,rock:7,jitter:.6,eyes:DC_JOE_FACE,...o},t)+dcShoulder(DC_HIM,92,318,9,t),true,o.page));
 const dcHim=(len,o)=>(dcAmb('room',o.page),dcShot(len,t=>dcClose(DC_HIM,320,186,6,{look:1,tilt:2,...o},t)+dcShoulder(DC_HER,716,318,9,t),false,o.page));
 

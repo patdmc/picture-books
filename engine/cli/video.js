@@ -4,8 +4,8 @@
      node engine/cli/video.js <slug> [--out out/<slug>.mp4] [--width 1920]
    Build the book first (picture-book build <slug>). Needs Google Chrome and ffmpeg. Nothing is installed:
    Chrome is driven headless over its DevTools socket with Node's own WebSocket.
-   Timing: a page with a voice line lasts until the line ends plus the book's auto-advance pause (DC_AUTO,
-   else 2.5 s); a silent shot runs its own length plus a second; a still page holds HOLD seconds.
+   Timing: a page with a voice line lasts until the line ends plus the book's auto-advance pause (DC_AUTO_AFTER[who],
+   else DC_AUTO, else 2.5 s); a silent shot runs its own length plus a second; a still page holds HOLD seconds.
    VIDEO is set true in the page before drawing, so a book can leave out its on-screen controls.
    Sound: voices only. The score and room tone are made live in the browser and are not in the video. */
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), { spawn, execFileSync } = require('child_process');
@@ -49,7 +49,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   const load = async i => { events.length = 0; await cdp('Page.navigate', { url: `${base}?page=${i}` });
     for (let k = 0; k < 100 && !events.includes('Page.loadEventFired'); k++) await sleep(50); await sleep(1500) };
   await load(0);
-  const book = await js(`({n:SC.length,voices:typeof DC_VOICES!=='undefined'?DC_VOICES:{},auto:typeof DC_AUTO!=='undefined'?DC_AUTO:2.5})`);
+  const book = await js(`({n:SC.length,voices:typeof DC_VOICES!=='undefined'?DC_VOICES:{},auto:typeof DC_AUTO!=='undefined'?DC_AUTO:2.5,after:typeof DC_AUTO_AFTER!=='undefined'?DC_AUTO_AFTER:{}})`);
 
   let frame = 0, clock = 0; const lines = [];
   const shoot = async (clip, n) => { const r = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 92, clip });
@@ -63,7 +63,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       return {x:r.x,y:r.y,w:r.width,h:r.height,end:window.__cast&&isFinite(window.__cast.end)?window.__cast.end:-1,play:!!window.__cast}})()`);
     const clip = { x: p.x, y: p.y, width: p.w, height: p.h, scale: WIDTH / p.w };
     const key = PAGES[i], V = book.voices[key];
-    const len = V ? V.at + V.dur + book.auto : !p.play ? (i ? (i === book.n - 1 ? HOLD.last : HOLD.still) : HOLD.cover) : p.end >= 0 ? p.end + 1 : (i === book.n - 1 ? HOLD.last : HOLD.still);
+    const len = V ? V.at + V.dur + (book.after[V.who] ?? book.auto) : !p.play ? (i ? (i === book.n - 1 ? HOLD.last : HOLD.still) : HOLD.cover) : p.end >= 0 ? p.end + 1 : (i === book.n - 1 ? HOLD.last : HOLD.still);
     if (V) lines.push({ at: clock + V.at, src: V.src, key });
     const n = Math.round(len * FPS);
     if (!p.play) await shoot(clip, n);
