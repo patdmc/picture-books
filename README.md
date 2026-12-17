@@ -14,7 +14,7 @@ engine/
   site/        the landing page template
   docs/        STORY.md, CAST.md, DESIGN.md
 docs/          the built site that GitHub Pages serves (generated; do not edit)
-skills/        Claude Code skills: picture-book (script a book), picture-book-revise
+skills/        Claude Code skills: picture-book (script a book), picture-book-revise, paper-scene (cut-paper scenes)
 books/
   shelf.js     the books on the landing page, in order
   <slug>/
@@ -68,6 +68,7 @@ Link them into Claude Code:
 ```sh
 ln -s "$PWD/skills/picture-book" ~/.claude/skills/picture-book
 ln -s "$PWD/skills/picture-book-revise" ~/.claude/skills/picture-book-revise
+ln -s "$PWD/skills/paper-scene" ~/.claude/skills/paper-scene
 ```
 
 ## Licence
